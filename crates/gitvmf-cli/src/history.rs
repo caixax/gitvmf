@@ -4,12 +4,12 @@ use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result};
 use clap::Args;
-use gitvmf_core::project::{Project, VersionDiff};
+use gitvmf_core::project::{ChangeKind, FileCategory, Project, VersionDiff};
 use gitvmf_core::{Commit, Session};
 
 use serde::Serialize;
 
-use crate::output::{BOLD, DIM, MODIFIED, paint, print_notices, print_version_diff};
+use crate::output::{ADDED, BOLD, DIM, MODIFIED, paint, print_notices, print_version_diff};
 
 fn open(session: &Session, dir: &Path) -> Result<Project> {
     let project = Project::open(session, dir)?;
@@ -74,9 +74,22 @@ pub struct LogArgs {
     #[arg(short = 'n', long = "limit", value_name = "COUNT")]
     limit: Option<usize>,
 
+    /// Also show what each version changed, file by file.
+    #[arg(long)]
+    changes: bool,
+
     /// Print the versions as JSON.
     #[arg(long)]
     json: bool,
+}
+
+/// A changed file of a version, in JSON form.
+#[derive(Debug, Serialize)]
+struct FileView {
+    path: String,
+    kind: ChangeKind,
+    category: FileCategory,
+    description: String,
 }
 
 /// A version in JSON form.
@@ -92,6 +105,10 @@ struct VersionView<'a> {
     summary: &'a str,
     #[serde(skip_serializing_if = "str::is_empty")]
     body: &'a str,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    labels: Vec<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    changes: Option<Vec<FileView>>,
 }
 
 impl<'a> From<&'a Commit> for VersionView<'a> {
@@ -110,7 +127,35 @@ impl<'a> From<&'a Commit> for VersionView<'a> {
             timestamp: commit.timestamp,
             summary: &commit.summary,
             body: &commit.body,
+            labels: Vec::new(),
+            changes: None,
         }
+    }
+}
+
+/// A date as people say it: "5 minutes ago", "yesterday", or the date
+/// itself when it is more than a week old.
+pub fn when(timestamp: i64, date: &str) -> String {
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |since| {
+            i64::try_from(since.as_secs()).unwrap_or(i64::MAX)
+        });
+    let seconds = now - timestamp;
+    let plural = |count: i64, unit: &str| {
+        if count == 1 {
+            format!("1 {unit} ago")
+        } else {
+            format!("{count} {unit}s ago")
+        }
+    };
+    match seconds {
+        ..60 => "just now".to_owned(),
+        60..3_600 => plural(seconds / 60, "minute"),
+        3_600..86_400 => plural(seconds / 3_600, "hour"),
+        86_400..172_800 => "yesterday".to_owned(),
+        172_800..604_800 => plural(seconds / 86_400, "day"),
+        _ => date.split(' ').next().unwrap_or(date).to_owned(),
     }
 }
 
@@ -118,21 +163,65 @@ pub fn log(session: &Session, dir: &Path, args: LogArgs) -> Result<()> {
     let project = open(session, dir)?;
     let file = args.file.map(|file| file.replace('\\', "/"));
     let commits = project.log(args.limit, file.as_deref())?;
+    let labels = project.labels()?;
+    let mut views: Vec<VersionView<'_>> = Vec::new();
+    for commit in &commits {
+        let mut view = VersionView::from(commit);
+        view.labels = labels
+            .get(commit.revision.as_str())
+            .cloned()
+            .unwrap_or_default();
+        if args.changes {
+            let (_, diff) = project.show(commit.revision.as_str())?;
+            view.changes = Some(
+                diff.files
+                    .iter()
+                    .map(|file| FileView {
+                        path: file.path.clone(),
+                        kind: file.kind,
+                        category: file.category,
+                        description: file.describe(),
+                    })
+                    .collect(),
+            );
+        }
+        views.push(view);
+    }
     if args.json {
-        let views: Vec<VersionView<'_>> = commits.iter().map(VersionView::from).collect();
         return crate::print_json(&views);
     }
-    if commits.is_empty() {
+    if views.is_empty() {
         anstream::println!("No saved versions yet.");
     }
-    for commit in &commits {
+    let times: Vec<String> = views
+        .iter()
+        .map(|view| when(view.timestamp, view.date))
+        .collect();
+    let time_width = times.iter().map(String::len).max().unwrap_or(0);
+    let author_width = views
+        .iter()
+        .map(|view| view.author.len())
+        .max()
+        .unwrap_or(0);
+    for (view, time) in views.iter().zip(&times) {
+        let labels = if view.labels.is_empty() {
+            String::new()
+        } else {
+            format!(
+                "{} ",
+                paint(ADDED, &format!("[{}]", view.labels.join(", ")))
+            )
+        };
         anstream::println!(
-            "{}  {}  {}  {}",
-            paint(MODIFIED, commit.revision.short()),
-            paint(DIM, &commit.date),
-            commit.author.name,
-            commit.summary
+            "{}  {}  {:<author_width$}  {labels}{}",
+            paint(MODIFIED, view.short),
+            paint(DIM, &format!("{time:<time_width$}")),
+            view.author,
+            view.summary
         );
+        for file in view.changes.iter().flatten() {
+            anstream::println!("    {}: {}", file.path, file.description);
+        }
     }
     Ok(())
 }
@@ -228,4 +317,27 @@ pub fn diff(session: &Session, dir: &Path, args: DiffArgs) -> Result<()> {
     }
     print_version_diff(&diff);
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::when;
+
+    fn now() -> i64 {
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|since| since.as_secs() as i64)
+            .unwrap()
+    }
+
+    #[test]
+    fn dates_read_like_people_say_them() {
+        let date = "2026-01-02 03:04";
+        assert_eq!(when(now() - 5, date), "just now");
+        assert_eq!(when(now() - 60, date), "1 minute ago");
+        assert_eq!(when(now() - 7_200, date), "2 hours ago");
+        assert_eq!(when(now() - 90_000, date), "yesterday");
+        assert_eq!(when(now() - 3 * 86_400, date), "3 days ago");
+        assert_eq!(when(now() - 30 * 86_400, date), "2026-01-02");
+    }
 }

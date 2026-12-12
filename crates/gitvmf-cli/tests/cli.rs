@@ -458,7 +458,7 @@ mapsrc/cave.vmf (changed)
     let lines: Vec<&str> = log.lines().collect();
     assert_eq!(lines.len(), 2, "{log}");
     assert!(
-        lines[0].ends_with("Test Mapper  cave.vmf: 2 entities changed"),
+        lines[0].ends_with("Test Mapper  [main] cave.vmf: 2 entities changed"),
         "{log}"
     );
     assert!(
