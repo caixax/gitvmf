@@ -1,24 +1,70 @@
 //! The `gitvmf` command line tool.
 
-use anyhow::Result;
-use clap::Parser;
+mod init;
+mod status;
+
+use std::path::PathBuf;
+use std::process::ExitCode;
+
+use anyhow::{Context, Result};
+use clap::{Parser, Subcommand};
+use gitvmf_core::Session;
 use tracing_subscriber::EnvFilter;
 
 /// Version control for Source engine map projects made with Hammer.
 #[derive(Debug, Parser)]
 #[command(name = "gitvmf", bin_name = "gitvmf", version)]
 struct Cli {
+    /// Run as if gitvmf was started in this folder.
+    #[arg(short = 'C', value_name = "FOLDER", global = true)]
+    directory: Option<PathBuf>,
+
     /// Print detailed diagnostic output.
     #[arg(short, long, global = true)]
     verbose: bool,
+
+    #[command(subcommand)]
+    command: Command,
 }
 
-fn main() -> Result<()> {
+#[derive(Debug, Subcommand)]
+enum Command {
+    /// Create a project in a folder, or turn a folder with maps into one.
+    Init(init::InitArgs),
+    /// Show what changed since the last saved version.
+    Status(status::StatusArgs),
+}
+
+fn main() -> ExitCode {
     let cli = Cli::parse();
     init_tracing(cli.verbose);
     tracing::debug!(version = env!("CARGO_PKG_VERSION"), "starting gitvmf");
+    match run(cli) {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(error) => {
+            eprintln!("error: {error:#}");
+            ExitCode::FAILURE
+        }
+    }
+}
 
-    println!("gitvmf is in early development and has no commands yet.");
+fn run(cli: Cli) -> Result<()> {
+    let cwd = std::env::current_dir().context("cannot read the current folder")?;
+    let dir = match cli.directory {
+        Some(dir) => std::path::absolute(cwd.join(&dir))
+            .with_context(|| format!("cannot use the folder {}", dir.display()))?,
+        None => cwd,
+    };
+    let session = Session::load()?;
+    match cli.command {
+        Command::Init(args) => init::run(&session, &dir, args),
+        Command::Status(args) => status::run(&session, &dir, args),
+    }
+}
+
+/// Prints a value as pretty JSON.
+fn print_json(value: &impl serde::Serialize) -> Result<()> {
+    println!("{}", serde_json::to_string_pretty(value)?);
     Ok(())
 }
 
