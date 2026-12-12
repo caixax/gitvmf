@@ -2,7 +2,7 @@
 
 Version control for Source engine map projects made with Hammer.
 
-> **Status: early development.** Nothing is usable yet. The command line tool builds and runs, but it has no commands so far.
+> **Status: early development.** Nothing is usable by mappers yet. The VMF library (lossless parsing and writing, typed access, brush geometry) is in place; the command line tool builds and runs but has no commands so far.
 
 ## Why
 
