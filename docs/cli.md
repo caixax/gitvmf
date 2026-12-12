@@ -106,10 +106,18 @@ Saves every changed file as a new version (`gitvmf commit` does the same). Asset
 ## `gitvmf log`
 
 ```
-gitvmf log [<file>] [-n <count>] [--json]
+gitvmf log [<file>] [-n <count>] [--changes] [--json]
 ```
 
-Lists the saved versions, newest first: short id, date, author and message. With a file, only the versions that changed it. With `--json`, each version has `id`, `short`, `parents`, `author`, `email`, `date` (`YYYY-MM-DD HH:MM` in the author's time zone), `timestamp` (seconds since 1970), `summary` and `body`.
+Lists the saved versions, newest first: short id, when it was saved, author, the branches and tags pointing at it, and the message. When is said the way people say it (`just now`, `3 hours ago`, `yesterday`, `4 days ago`) and becomes the date after a week. With a file, only the versions that changed it. With `--changes`, each version is followed by one line per changed file, such as `mapsrc/cave.vmf: 2 solids changed` or `mapsrc/arena.vmf: new map`.
+
+```
+e616b9f  2 hours ago  Ana Mapper  [lights] cave.vmf: 1 entity changed
+46a9acc  yesterday    Ana Mapper  [main, v0.1] Faster door
+c1d3bdc  2026-11-30   Bo Mapper   Start project cave
+```
+
+With `--json`, each version has `id`, `short`, `parents`, `author`, `email`, `date` (`YYYY-MM-DD HH:MM` in the author's time zone), `timestamp` (seconds since 1970), `summary`, `body` (when there is one), `labels` (branches and tags, when there are some) and, with `--changes`, `changes`: a list of `{ "path", "kind", "category", "description" }`.
 
 ## `gitvmf show`
 
@@ -151,6 +159,56 @@ materials/cave/rock.vtf (new, asset)
 With `--vmf <file>`, gitvmf writes a map that opens in Hammer instead: the newer version with the changed objects in the visgroups `gitvmf_added`, `gitvmf_modified` and `gitvmf_removed`, colored green, yellow and red, and the removed objects copied back so they can be seen. When several maps changed, choose one with `--map <path>`.
 
 Plain `git diff` in a project uses the same object by object description.
+
+## `gitvmf blame`
+
+```
+gitvmf blame <name-or-id> [--map <path>] [--json]
+```
+
+Shows the history of one solid or entity: which saved versions created, changed or removed it, who saved them and when, and what changed. The object is looked up in the last saved version, by entity name (`targetname`, ignoring case) or by solid or entity id, in every map or only in `--map`. A name used by several entities is refused with the list of matches.
+
+For entities, a second part lists each current keyvalue with the version, date and author that gave it its value:
+
+```
+entity 6 func_door 'door_main' in mapsrc/cave.vmf
+
+History
+  + c1d3bdc  2026-12-12 21:03  Ana Mapper  Start project cave
+  ~ 46a9acc  2026-12-12 21:05  Bo Mapper   Faster door
+      ~ entity 6 func_door 'door_main': speed 100 -> 150
+
+Keyvalues
+  classname   func_door  c1d3bdc  2026-12-12 21:03  Ana Mapper
+  speed       150        46a9acc  2026-12-12 21:05  Bo Mapper
+```
+
+Blame reads every saved version of the map, so on long histories of large maps it takes a moment. With `--json`, prints `{ "target", "events", "key_values" }`; events use the object format of [diff-json.md](diff-json.md) for their `changes`.
+
+## `gitvmf branch`
+
+```
+gitvmf branch [list] [--json]
+gitvmf branch new <name> [--from <version>] [--switch]
+gitvmf branch switch <name>
+gitvmf branch delete <name> [--force]
+```
+
+A branch is a separate line of versions, for example to try a new layout without touching the main one. `gitvmf branch` lists the branches with their last version, marking the current one with `*`. `new` starts a branch at the last saved version (or `--from` another one) and `--switch` moves to it right away. Branch names use letters, digits, `-`, `_` and `/`, without spaces.
+
+`switch` writes the files of the other branch to disk, with each map getting back the cameras and grid settings remembered for it. It is refused while files have unsaved changes, so work is never carried to the wrong branch: save first. New files that were never saved are left where they are, unless the other branch has a file with the same name.
+
+`delete` removes a branch other than the current one. When some of its versions are on no other branch, deleting would lose them, so it is refused unless `--force` is given.
+
+## `gitvmf tag`
+
+```
+gitvmf tag [list] [--json]
+gitvmf tag new <name> [<version>] [-m <message>]
+gitvmf tag delete <name>
+```
+
+A tag is a lasting name for one version, such as `v1.0` for a release or `playtest-3`. `gitvmf tag` lists the tags, newest first. `new` names the last saved version (or another one) and records who made the tag and the message (default: the tag name). Tags can be used anywhere a version is expected, for example `gitvmf diff v1.0`. `delete` removes the name; the version itself is kept.
 
 ## `gitvmf config`
 
