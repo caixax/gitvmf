@@ -1,0 +1,11 @@
+[package]
+name = "gitvmf-vmf"
+description = "Lossless parser and writer for Valve Map Format (VMF) files"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+
+[lints]
+workspace = true
