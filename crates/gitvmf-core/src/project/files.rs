@@ -26,8 +26,9 @@ autosave/
 
 /// How git must treat project files.
 pub const GITATTRIBUTES_BLOCK: &str = "\
-# Map sources are stored byte for byte, without line ending conversion
-*.vmf -text";
+# Map sources: stored without editor state or line ending conversion,
+# compared object by object
+*.vmf -text filter=gitvmf diff=gitvmf";
 
 /// Returns `existing` with the managed block set to `body`, adding the
 /// block at the end when there is none. Lines use LF.

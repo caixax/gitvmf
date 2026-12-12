@@ -113,6 +113,9 @@ impl Project {
             Err(VcsError::NotARepository { .. }) => git.init(&dir)?,
             Err(error) => return Err(error.into()),
         };
+        if let Some(program) = session.driver_program() {
+            super::setup::register_drivers(&repo, program)?;
+        }
 
         fs::write(dir.join(PROJECT_FILE), &text)
             .map_err(io_error(format!("write {PROJECT_FILE}")))?;

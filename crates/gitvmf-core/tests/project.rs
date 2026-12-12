@@ -252,3 +252,65 @@ fn opening_reports_missing_projects_and_missing_history() {
         Err(ProjectError::MissingHistory { .. })
     ));
 }
+
+#[test]
+fn drivers_are_registered_and_repaired() {
+    let sandbox = Sandbox::new(IDENTITY);
+    let session = Session::new(sandbox.session.user().clone(), None)
+        .with_git(Git::detect_with_env(isolated_git_env(&sandbox)).unwrap())
+        .with_driver_program("'/old/gitvmf'".into());
+    Project::init(
+        &session,
+        InitOptions {
+            dir: sandbox.path("cave"),
+            game: Some("hl2mp".into()),
+            ..InitOptions::default()
+        },
+    )
+    .unwrap();
+    let config = fs::read_to_string(sandbox.path("cave/.git/config")).unwrap();
+    assert!(
+        config.contains("clean = '/old/gitvmf' filter clean -- %f"),
+        "{config}"
+    );
+    assert!(
+        config.contains("command = '/old/gitvmf' filter diff"),
+        "{config}"
+    );
+    let attributes = fs::read_to_string(sandbox.path("cave/.gitattributes")).unwrap();
+    assert!(attributes.contains("*.vmf -text filter=gitvmf diff=gitvmf"));
+
+    // A moved gitvmf program is picked up by the next command.
+    let moved = Session::new(sandbox.session.user().clone(), None)
+        .with_git(Git::detect_with_env(isolated_git_env(&sandbox)).unwrap())
+        .with_driver_program("'/new/gitvmf'".into());
+    let project = Project::open(&moved, &sandbox.path("cave")).unwrap();
+    assert!(project.notices().is_empty());
+    let config = fs::read_to_string(sandbox.path("cave/.git/config")).unwrap();
+    assert!(
+        config.contains("smudge = '/new/gitvmf' filter smudge -- %f"),
+        "{config}"
+    );
+    assert!(!config.contains("/old/gitvmf"), "{config}");
+
+    // An outdated managed block in .gitattributes is refreshed, keeping
+    // the user's own lines.
+    fs::write(
+        sandbox.path("cave/.gitattributes"),
+        "*.psd binary\n# >>> gitvmf: managed block, changes here are overwritten\n*.vmf -text\n# <<< gitvmf\n",
+    )
+    .unwrap();
+    let project = Project::open(&moved, &sandbox.path("cave")).unwrap();
+    assert_eq!(project.notices().len(), 1);
+    let attributes = fs::read_to_string(sandbox.path("cave/.gitattributes")).unwrap();
+    assert!(attributes.starts_with("*.psd binary\n"));
+    assert!(attributes.contains("filter=gitvmf"));
+}
+
+fn isolated_git_env(sandbox: &Sandbox) -> Vec<(OsString, OsString)> {
+    let global = sandbox.path("global.gitconfig");
+    vec![
+        (OsString::from("GIT_CONFIG_GLOBAL"), global.into_os_string()),
+        (OsString::from("GIT_CONFIG_NOSYSTEM"), OsString::from("1")),
+    ]
+}

@@ -21,6 +21,7 @@ pub struct Session {
     user_config_path: Option<PathBuf>,
     git: OnceCell<Git>,
     environment: OnceCell<Environment>,
+    driver_program: Option<String>,
 }
 
 impl Session {
@@ -41,6 +42,7 @@ impl Session {
             user_config_path,
             git: OnceCell::new(),
             environment: OnceCell::new(),
+            driver_program: None,
         }
     }
 
@@ -50,6 +52,21 @@ impl Session {
         let cell = OnceCell::new();
         let _ = cell.set(git);
         Session { git: cell, ..self }
+    }
+
+    /// Sets the program git runs for the gitvmf filters and diff driver,
+    /// see [`crate::project::setup::driver_program`]. Without it projects
+    /// are used without registering the drivers.
+    pub fn with_driver_program(self, program: String) -> Session {
+        Session {
+            driver_program: Some(program),
+            ..self
+        }
+    }
+
+    /// The program git runs for the gitvmf drivers, if set.
+    pub fn driver_program(&self) -> Option<&str> {
+        self.driver_program.as_deref()
     }
 
     /// The user configuration.

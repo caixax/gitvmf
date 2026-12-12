@@ -2,6 +2,7 @@
 
 pub mod files;
 mod init;
+pub mod setup;
 mod status;
 
 use std::fmt::Write as _;
@@ -122,6 +123,7 @@ pub struct Project {
     root: PathBuf,
     config: ProjectConfig,
     repo: GitRepository,
+    notices: Vec<String>,
 }
 
 impl Project {
@@ -144,7 +146,27 @@ impl Project {
         })?;
         let config = ProjectConfig::load(&root.join(PROJECT_FILE))?;
         let repo = open_history(session.git()?, &root)?;
-        Ok(Project { root, config, repo })
+        let mut notices = Vec::new();
+        if let Some(program) = session.driver_program() {
+            setup::register_drivers(&repo, program)?;
+            if setup::refresh_attributes(&root)? {
+                notices.push(
+                    "updated .gitattributes for this version of gitvmf; the change is part of the next save"
+                        .to_owned(),
+                );
+            }
+        }
+        Ok(Project {
+            root,
+            config,
+            repo,
+            notices,
+        })
+    }
+
+    /// Things the user should know about what opening the project did.
+    pub fn notices(&self) -> &[String] {
+        &self.notices
     }
 
     /// The project folder.
