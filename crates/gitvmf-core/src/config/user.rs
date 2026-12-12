@@ -85,7 +85,8 @@ impl UserConfig {
     /// on Windows, `~/.config/gitvmf` on Linux).
     pub fn default_dir() -> Option<PathBuf> {
         if let Some(dir) = std::env::var_os(CONFIG_DIR_ENV).filter(|dir| !dir.is_empty()) {
-            return Some(PathBuf::from(dir));
+            let dir = PathBuf::from(dir);
+            return Some(std::path::absolute(&dir).unwrap_or(dir));
         }
         directories::ProjectDirs::from("", "", "gitvmf").map(|dirs| dirs.config_dir().to_owned())
     }

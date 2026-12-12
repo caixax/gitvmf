@@ -61,16 +61,26 @@ fn candidate_roots() -> Vec<PathBuf> {
 /// The library folders of a Steam install: the Steam folder itself plus
 /// those listed in `libraryfolders.vdf`, without duplicates.
 pub fn library_folders(root: &Path) -> Vec<PathBuf> {
-    let mut libraries = vec![root.to_path_buf()];
+    let mut listed = Vec::new();
     for file in [
         root.join("steamapps").join("libraryfolders.vdf"),
         root.join("config").join("libraryfolders.vdf"),
     ] {
         if let Ok(text) = std::fs::read(&file) {
-            libraries.extend(parse_library_folders(&text));
+            listed = parse_library_folders(&text);
             break;
         }
     }
+    // The registry may spell the Steam folder in lower case; prefer the
+    // spelling Steam writes in libraryfolders.vdf.
+    let root_key = path_key(root);
+    let root = listed
+        .iter()
+        .find(|library| path_key(library) == root_key)
+        .cloned()
+        .unwrap_or_else(|| root.to_path_buf());
+    let mut libraries = vec![root];
+    libraries.extend(listed);
     dedup_paths(libraries)
 }
 

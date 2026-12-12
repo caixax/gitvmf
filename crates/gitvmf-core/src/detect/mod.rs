@@ -98,6 +98,8 @@ impl Environment {
             .as_deref()
             .map(library_folders)
             .unwrap_or_default();
+        // The first library is the Steam folder itself, spelled as Steam does.
+        let steam_root = steam_root.and(libraries.first().cloned());
         libraries.extend(user.steam.libraries.iter().cloned());
         let libraries = steam::dedup_paths(libraries);
 
@@ -188,7 +190,9 @@ fn app_folder(library: &Path, app_id: u32, default_dir: &str) -> PathBuf {
 fn find_tools(install: &Path) -> BTreeMap<Tool, ToolLocation> {
     let mut tools = BTreeMap::new();
     for dir in TOOL_DIRS {
-        let dir = install.join(dir);
+        let dir = dir
+            .split('/')
+            .fold(install.to_path_buf(), |path, part| path.join(part));
         if !dir.is_dir() {
             continue;
         }
