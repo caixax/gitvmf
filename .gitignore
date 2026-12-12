@@ -1,0 +1,14 @@
+# Build output
+/target/
+
+# Local files that must never be committed
+CLAUDE.md
+.claude/
+
+# Editor and OS files
+.vscode/
+.idea/
+*.swp
+*~
+.DS_Store
+Thumbs.db
