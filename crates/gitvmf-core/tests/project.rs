@@ -517,3 +517,88 @@ fn branches_and_tags() {
     project.delete_tag("start").unwrap();
     assert_eq!(project.tags().unwrap().len(), 1);
 }
+
+#[test]
+fn blame_traces_an_entity_through_versions() {
+    let sandbox = Sandbox::new(IDENTITY);
+    let root = sandbox.path("cave");
+    let map = root.join("mapsrc/cave.vmf");
+    let original = fixture_text("entities.vmf");
+    // The door does not exist in the first version.
+    let without_door = {
+        let start = original.find("entity\r\n{\r\n\t\"id\" \"6\"").unwrap();
+        let end = start + original[start..].find("\r\n}\r\nentity").unwrap() + "\r\n}\r\n".len();
+        format!("{}{}", &original[..start], &original[end..])
+    };
+    write(&map, &without_door);
+    sandbox.init("cave", Some("hl2mp")).unwrap();
+    let project = Project::open(&sandbox.session, &root).unwrap();
+
+    write(&map, &original);
+    project
+        .save(&sandbox.session, Some("Add the door"))
+        .unwrap();
+    write(
+        &map,
+        &original.replace("\"speed\" \"100\"", "\"speed\" \"150\""),
+    );
+    project.save(&sandbox.session, Some("Faster door")).unwrap();
+    write(
+        &map,
+        &original
+            .replace("\"speed\" \"100\"", "\"speed\" \"150\"")
+            .replace("\"wait\" \"3\"", "\"wait\" \"4\""),
+    );
+    project
+        .save(&sandbox.session, Some("Button waits longer"))
+        .unwrap();
+
+    let blame = project.blame("DOOR_MAIN", None).unwrap();
+    assert_eq!(blame.target.map, "mapsrc/cave.vmf");
+    assert_eq!(blame.target.id, 6);
+    assert_eq!(blame.target.classname.as_deref(), Some("func_door"));
+    let events: Vec<(&str, gitvmf_core::diff::ChangeType)> = blame
+        .events
+        .iter()
+        .map(|event| (event.message.as_str(), event.change))
+        .collect();
+    assert_eq!(
+        events,
+        [
+            ("Add the door", gitvmf_core::diff::ChangeType::Added),
+            ("Faster door", gitvmf_core::diff::ChangeType::Modified),
+        ]
+    );
+    let speed = blame
+        .key_values
+        .iter()
+        .find(|key| key.key == "speed")
+        .unwrap();
+    assert_eq!(speed.value, "150");
+    assert_eq!(speed.version, blame.events[1].version);
+    let classname = blame
+        .key_values
+        .iter()
+        .find(|key| key.key == "classname")
+        .unwrap();
+    assert_eq!(classname.version, blame.events[0].version);
+
+    // By id, and for a solid.
+    assert_eq!(
+        project
+            .blame("6", None)
+            .unwrap()
+            .target
+            .targetname
+            .as_deref(),
+        Some("door_main")
+    );
+    let solid = project.blame("7", None).unwrap();
+    assert_eq!(solid.target.kind, gitvmf_core::diff::ObjectKind::Solid);
+    assert_eq!(solid.events.len(), 1);
+    assert!(solid.key_values.is_empty());
+    assert!(matches!(
+        project.blame("nobody", None),
+        Err(ProjectError::TargetNotFound { .. })
+    ));
+}

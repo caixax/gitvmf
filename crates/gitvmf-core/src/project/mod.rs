@@ -1,5 +1,6 @@
 //! A gitvmf project: a folder with `gitvmf.toml` and its history.
 
+mod blame;
 mod branches;
 pub mod files;
 mod history;
@@ -16,6 +17,7 @@ use thiserror::Error;
 use crate::config::{ConfigError, ConfigIssue, PROJECT_FILE, ProjectConfig, Severity};
 use crate::session::Session;
 
+pub use blame::{Blame, BlameEvent, BlameTarget, KeyBlame};
 pub use branches::{BranchInfo, SwitchReport, TagInfo};
 pub use history::{
     DIFF_FORMAT, FileDiff, MapComparison, MapCounts, SaveReport, VersionDiff, compare_map_bytes,
@@ -113,6 +115,25 @@ pub enum ProjectError {
     DeleteCurrentBranch {
         /// The branch.
         name: String,
+    },
+    /// No object matches what blame was asked for.
+    #[error(
+        "no solid or entity called \"{what}\" in the last saved version; use an entity name or a solid or entity id"
+    )]
+    TargetNotFound {
+        /// The name or id as given.
+        what: String,
+    },
+    /// Several objects match what blame was asked for.
+    #[error(
+        "\"{what}\" matches several objects: {}. Use an id, or choose the map with --map",
+        matches.join("; ")
+    )]
+    AmbiguousTarget {
+        /// The name or id as given.
+        what: String,
+        /// The matching objects.
+        matches: Vec<String>,
     },
     /// Saving needs a name and email.
     #[error(
