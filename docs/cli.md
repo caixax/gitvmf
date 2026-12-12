@@ -93,6 +93,65 @@ With `--json`:
 
 Paths are relative to the project folder and use `/`.
 
+A map that was only opened and saved again in Hammer is not listed: gitvmf ignores editor state such as cameras and grid settings (see [storage.md](storage.md)).
+
+## `gitvmf save`
+
+```
+gitvmf save [-m <message>] [--json]
+```
+
+Saves every changed file as a new version (`gitvmf commit` does the same). Assets are left out while `assets.mode` is `local`: they stay on this computer and the command says how many were left out. Without `-m`, the message is written from the changes, for example `cave.vmf: 2 entities changed`, or `Update 3 maps` followed by one line per map. When nothing changed (including maps that were only saved again), the command fails with "there are no changes to save".
+
+## `gitvmf log`
+
+```
+gitvmf log [<file>] [-n <count>] [--json]
+```
+
+Lists the saved versions, newest first: short id, date, author and message. With a file, only the versions that changed it. With `--json`, each version has `id`, `short`, `parents`, `author`, `email`, `date` (`YYYY-MM-DD HH:MM` in the author's time zone), `timestamp` (seconds since 1970), `summary` and `body`.
+
+## `gitvmf show`
+
+```
+gitvmf show [<version>] [--json]
+```
+
+Shows a version (default: the last one) with its author, date and message, followed by what it changed compared with the version before it, map objects included. A version is an id from `gitvmf log` (the first characters are enough), a branch or tag name, or a relative name such as `HEAD~1` (the version before the last one). With `--json`, prints `{ "version": ..., "changes": ... }`, where `version` is as in `gitvmf log --json` and `changes` is in the [diff JSON format](diff-json.md).
+
+## `gitvmf diff`
+
+```
+gitvmf diff [<from> [<to>]] [--json] [--vmf <file> [--map <path>]]
+```
+
+Shows what changed between two versions, object by object for maps:
+
+| Command                    | Compares |
+| -------------------------- | -------- |
+| `gitvmf diff`              | the last saved version with the files on disk |
+| `gitvmf diff <from>`       | a version with the files on disk |
+| `gitvmf diff <from> <to>`  | two versions |
+
+```
+mapsrc/cave.vmf (changed)
+  ~ map settings: skyname sky_day01_01 -> sky_night
+  ~ solid 23: moved +64 X
+  ~ solid 24: material TOOLS/TOOLSNODRAW -> DEV/DEV_MEASUREGENERIC01B on 2 sides
+  + solid 45, (0 0 0) to (128 64 32)
+  - solid 12, (256 0 0) to (320 64 64)
+  ~ entity 7 func_door 'door_spawn': speed 100 -> 150; new output OnFullyOpen > relay.Trigger
+      ~ solid 8: moved +16 Z
+  - entity 9 ambient_generic 'alarm' at (64 -64 32)
+materials/cave/rock.vtf (new, asset)
+```
+
+`+` is added (green in a terminal), `-` removed (red), `~` changed (yellow). Solids of a brush entity are listed under it. With `--json` the result is printed in the [diff JSON format](diff-json.md).
+
+With `--vmf <file>`, gitvmf writes a map that opens in Hammer instead: the newer version with the changed objects in the visgroups `gitvmf_added`, `gitvmf_modified` and `gitvmf_removed`, colored green, yellow and red, and the removed objects copied back so they can be seen. When several maps changed, choose one with `--map <path>`.
+
+Plain `git diff` in a project uses the same object by object description.
+
 ## `gitvmf config`
 
 ```
