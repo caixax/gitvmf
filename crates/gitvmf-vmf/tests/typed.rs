@@ -3,7 +3,7 @@
 mod common;
 
 use common::fixture;
-use gitvmf_vmf::{FieldError, Separator, Vec3};
+use gitvmf_vmf::{FieldError, IdKind, IdSpace, Separator, Vec3};
 
 #[test]
 fn world_and_brushes() {
@@ -250,4 +250,24 @@ fn hammer_plus_plus_blocks() {
         vertices.get_all("v").collect::<Vec<_>>(),
         ["-128 128 16", "128 128 16", "128 -128 16", "-128 -128 16"]
     );
+}
+
+#[test]
+fn fixtures_have_consistent_ids() {
+    for name in [
+        "minimal.vmf",
+        "brushes.vmf",
+        "displacement.vmf",
+        "entities.vmf",
+        "visgroups.vmf",
+        "hammerplusplus.vmf",
+        "windows1252.vmf",
+    ] {
+        let document = fixture(name);
+        assert_eq!(document.id_problems(), [], "{name}");
+    }
+    let summary = fixture("entities.vmf").id_summary();
+    assert_eq!(summary.max_in_space(IdSpace::Object), Some(11));
+    assert_eq!(summary.max(IdKind::Side), Some(12));
+    assert_eq!(summary.count(IdKind::Entity), 8);
 }
