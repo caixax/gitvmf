@@ -5,7 +5,7 @@ use std::path::Path;
 
 use serde::{Deserialize, Serialize};
 
-use super::{ConfigError, ConfigIssue, read_file, toml_message};
+use super::{ConfigError, ConfigIssue, is_game_id, read_file, toml_message};
 
 /// File name of the project configuration.
 pub const PROJECT_FILE: &str = "gitvmf.toml";
@@ -143,11 +143,7 @@ impl ProjectConfig {
                 "project.game",
                 "is empty; set the game folder name, such as hl2mp, cstrike or tf",
             ));
-        } else if !project
-            .game
-            .chars()
-            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '-' | '.'))
-        {
+        } else if !is_game_id(&project.game) {
             issues.push(ConfigIssue::error(
                 "project.game",
                 format!(

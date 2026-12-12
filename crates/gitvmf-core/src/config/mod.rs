@@ -1,7 +1,9 @@
 //! Configuration files: the per-project `gitvmf.toml` and the per-user
 //! `user.toml`.
 
+mod edit;
 mod project;
+mod user;
 
 use std::fmt;
 use std::path::{Path, PathBuf};
@@ -9,10 +11,12 @@ use std::path::{Path, PathBuf};
 use serde::Serialize;
 use thiserror::Error;
 
+pub use edit::{EditError, get_value, set_value, unset_value};
 pub use project::{
     AssetMode, AssetSettings, CompileProfile, PROJECT_FILE, ProjectConfig, ProjectSettings,
     new_project_file,
 };
+pub use user::{CONFIG_DIR_ENV, GameSettings, SteamSettings, USER_FILE, UserConfig, is_game_id};
 
 /// How serious a configuration problem is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize)]
