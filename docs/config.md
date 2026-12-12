@@ -62,9 +62,9 @@ vrad = "-fast"
 
 | Setting        | Type    | Default   | Meaning |
 | -------------- | ------- | --------- | ------- |
-| `mode`         | text    | `"local"` | Where custom assets (materials, models, sounds) are stored. `local`: they stay on each computer and only their list (`gitvmf.lock`) is saved. `lfs`: they are saved with Git LFS. `store`: an external content store, not available yet (an error for now). |
-| `ignore_stock` | boolean | `true`    | Never track content that ships with the game. |
-| `lfs_url`      | text    | none      | Git LFS server, when it is not the main remote. Must start with `https://` or `http://`; only used when `mode = "lfs"` (a warning otherwise). |
+| `mode`         | text    | `"local"` | Where custom assets (materials, models, sounds) are stored. `local`: they stay on each computer (their folders are ignored) and only their list, `gitvmf.lock`, is saved. `lfs`: binary assets are saved with Git LFS, which must be installed. `store`: an external content store, not available yet (an error for now). See [assets.md](assets.md). |
+| `ignore_stock` | boolean | `true`    | Leave assets the game ships out of `gitvmf.lock`. |
+| `lfs_url`      | text    | none      | Git LFS server, when it is not the main remote; gitvmf writes it to `.lfsconfig`. Must start with `https://` or `http://`; only used when `mode = "lfs"` (a warning otherwise). |
 
 ### `[normalize]`
 

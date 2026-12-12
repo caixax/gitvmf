@@ -210,6 +210,17 @@ gitvmf tag delete <name>
 
 A tag is a lasting name for one version, such as `v1.0` for a release or `playtest-3`. `gitvmf tag` lists the tags, newest first. `new` names the last saved version (or another one) and records who made the tag and the message (default: the tag name). Tags can be used anywhere a version is expected, for example `gitvmf diff v1.0`. `delete` removes the name; the version itself is kept.
 
+## `gitvmf assets`
+
+```
+gitvmf assets [check] [--json]
+gitvmf assets scan [--json]
+```
+
+Finds every material, texture, model and sound the maps need and tells custom, stock and missing ones apart (see [assets.md](assets.md)).
+
+`scan` writes `gitvmf.lock` and prints how many assets of each kind were found, then the missing ones with what needs them. `check` (the default) changes nothing: it lists missing assets, custom assets that changed since `gitvmf.lock` was written or are not in it yet, and lock entries no map needs anymore, and fails (exit code 1) when something is missing or the lock is out of date. Both warn when the game is not installed, since stock assets cannot be recognized then. With `--json`, `scan` prints every asset and `check` prints the lists.
+
 ## `gitvmf config`
 
 ```
