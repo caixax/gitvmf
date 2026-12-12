@@ -327,3 +327,140 @@ fn files_whose_stored_form_did_not_change_are_not_reported() {
     assert_eq!(changes.len(), 1);
     assert_eq!(changes[0].kind, ChangeKind::Modified);
 }
+
+/// A repository with one saved version containing `map.vmf`.
+fn saved_repo(sandbox: &Sandbox) -> (gitvmf_vcs::GitRepository, gitvmf_vcs::Revision) {
+    let project = sandbox.project();
+    let repo = sandbox.git.init(&project).unwrap();
+    fs::write(project.join("map.vmf"), "one").unwrap();
+    repo.stage(&["map.vmf".into()]).unwrap();
+    let first = repo.commit("First version", &author()).unwrap();
+    (repo, first)
+}
+
+#[test]
+fn branches_can_be_created_switched_and_deleted() {
+    let sandbox = Sandbox::new();
+    let project = sandbox.project();
+    let repo = sandbox.git.init(&project).unwrap();
+    // A brand new repository already has its first branch.
+    let branches = repo.branches().unwrap();
+    assert_eq!(branches.len(), 1);
+    assert_eq!(branches[0].name, "main");
+    assert!(branches[0].current && branches[0].revision.is_none());
+
+    let saved = Sandbox::new();
+    let (repo, first) = saved_repo(&saved);
+    repo.create_branch("feature/lights", &first).unwrap();
+    let names: Vec<_> = repo
+        .branches()
+        .unwrap()
+        .into_iter()
+        .map(|branch| (branch.name, branch.current, branch.summary))
+        .collect();
+    assert_eq!(
+        names,
+        [
+            (
+                "feature/lights".to_owned(),
+                false,
+                "First version".to_owned()
+            ),
+            ("main".to_owned(), true, "First version".to_owned())
+        ]
+    );
+    assert!(matches!(
+        repo.create_branch("main", &first),
+        Err(VcsError::BranchExists { .. })
+    ));
+    for bad in ["two words", "-x", "a..b", ""] {
+        assert!(
+            matches!(
+                repo.create_branch(bad, &first),
+                Err(VcsError::InvalidName { kind: "branch", .. })
+            ),
+            "{bad:?}"
+        );
+    }
+
+    repo.switch_branch("feature/lights").unwrap();
+    assert_eq!(
+        repo.status().unwrap().branch.as_deref(),
+        Some("feature/lights")
+    );
+    let root = repo.root().to_path_buf();
+    fs::write(root.join("map.vmf"), "two").unwrap();
+    repo.stage(&["map.vmf".into()]).unwrap();
+    repo.commit("Lights", &author()).unwrap();
+    repo.switch_branch("main").unwrap();
+    assert_eq!(fs::read_to_string(root.join("map.vmf")).unwrap(), "one");
+
+    assert!(matches!(
+        repo.switch_branch("nope"),
+        Err(VcsError::UnknownBranch { .. })
+    ));
+    assert!(matches!(
+        repo.delete_branch("feature/lights", false),
+        Err(VcsError::BranchNotMerged { .. })
+    ));
+    repo.delete_branch("feature/lights", true).unwrap();
+    assert_eq!(repo.branches().unwrap().len(), 1);
+    assert!(matches!(
+        repo.delete_branch("feature/lights", true),
+        Err(VcsError::UnknownBranch { .. })
+    ));
+}
+
+#[test]
+fn switching_does_not_overwrite_unsaved_files() {
+    let sandbox = Sandbox::new();
+    let (repo, first) = saved_repo(&sandbox);
+    let root = repo.root().to_path_buf();
+    repo.create_branch("other", &first).unwrap();
+    repo.switch_branch("other").unwrap();
+    fs::write(root.join("new.vmf"), "saved on other").unwrap();
+    repo.stage(&["new.vmf".into()]).unwrap();
+    repo.commit("New map", &author()).unwrap();
+    repo.switch_branch("main").unwrap();
+    // An unsaved file with the same name on main.
+    fs::write(root.join("new.vmf"), "unsaved").unwrap();
+    match repo.switch_branch("other") {
+        Err(VcsError::WouldOverwrite { files }) => assert_eq!(files, ["new.vmf"]),
+        other => panic!("unexpected result {other:?}"),
+    }
+    assert_eq!(fs::read_to_string(root.join("new.vmf")).unwrap(), "unsaved");
+}
+
+#[test]
+fn tags_name_versions() {
+    let sandbox = Sandbox::new();
+    let (repo, first) = saved_repo(&sandbox);
+    let tagger = Identity {
+        name: "Release Manager".into(),
+        email: "release@example.com".into(),
+    };
+    repo.create_tag("v1.0", &first, "First public version", &tagger)
+        .unwrap();
+    let tags = repo.tags().unwrap();
+    assert_eq!(tags.len(), 1);
+    assert_eq!(tags[0].name, "v1.0");
+    assert_eq!(tags[0].revision, first);
+    assert_eq!(tags[0].message, "First public version");
+    assert_eq!(tags[0].tagger, "Release Manager");
+    assert_eq!(repo.resolve("v1.0").unwrap(), first);
+    assert!(matches!(
+        repo.create_tag("v1.0", &first, "again", &tagger),
+        Err(VcsError::TagExists { .. })
+    ));
+    assert!(matches!(
+        repo.create_tag("bad name", &first, "x", &tagger),
+        Err(VcsError::InvalidName { kind: "tag", .. })
+    ));
+    repo.delete_tag("v1.0").unwrap();
+    assert!(repo.tags().unwrap().is_empty());
+    assert!(matches!(
+        repo.delete_tag("v1.0"),
+        Err(VcsError::UnknownTag { .. })
+    ));
+    assert_eq!(repo.list_files(&first).unwrap(), ["map.vmf"]);
+}

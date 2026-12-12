@@ -8,7 +8,7 @@ use std::process::{Command, Output, Stdio};
 
 use crate::error::VcsError;
 use crate::status::{ChangeKind, FileChange, RepoStatus, parse_porcelain_v2};
-use crate::{Commit, Identity, Revision, Vcs};
+use crate::{Branch, Commit, Identity, Revision, Tag, Vcs};
 
 /// A git version such as 2.45.1.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -293,6 +293,38 @@ impl GitRepository {
             .collect())
     }
 
+    /// Fails with [`VcsError::InvalidName`] unless git accepts the name
+    /// (checked with the given `check-ref-format` arguments).
+    fn check_name(&self, kind: &'static str, args: &[&str], name: &str) -> Result<(), VcsError> {
+        let accepted = !name.starts_with('-')
+            && self
+                .git
+                .base_command()
+                .args(args)
+                .output()?
+                .status
+                .success();
+        if accepted {
+            Ok(())
+        } else {
+            Err(VcsError::InvalidName {
+                kind,
+                name: name.to_owned(),
+            })
+        }
+    }
+
+    fn branch_exists(&self, name: &str) -> Result<bool, VcsError> {
+        Ok(self
+            .git
+            .command(&self.root)
+            .args(["show-ref", "--verify", "--quiet"])
+            .arg(format!("refs/heads/{name}"))
+            .output()?
+            .status
+            .success())
+    }
+
     fn run(&self, command: &str, args: &[&str]) -> Result<Output, VcsError> {
         let output = self.git.command(&self.root).args(args).output()?;
         if output.status.success() {
@@ -517,6 +549,217 @@ impl Vcs for GitRepository {
             changes.sort_by(|a, b| a.path.cmp(&b.path));
         }
         Ok(changes)
+    }
+
+    fn list_files(&self, revision: &Revision) -> Result<Vec<String>, VcsError> {
+        let output = self.run(
+            "ls-tree",
+            &["ls-tree", "-r", "-z", "--name-only", revision.as_str()],
+        )?;
+        let mut files: Vec<String> = String::from_utf8_lossy(&output.stdout)
+            .split('\0')
+            .filter(|path| !path.is_empty())
+            .map(str::to_owned)
+            .collect();
+        files.sort();
+        Ok(files)
+    }
+
+    fn branches(&self) -> Result<Vec<Branch>, VcsError> {
+        let output = self.run(
+            "for-each-ref",
+            &[
+                "for-each-ref",
+                "refs/heads",
+                "--format=%(refname:short)%1f%(objectname)%1f%(HEAD)%1f%(subject)%1f%(authordate:format:%Y-%m-%d %H:%M)%1f%(authorname)",
+            ],
+        )?;
+        let mut branches: Vec<Branch> = String::from_utf8_lossy(&output.stdout)
+            .lines()
+            .filter_map(|line| {
+                let fields: Vec<&str> = line.split('\x1f').collect();
+                let [name, id, head, summary, date, author] = fields[..] else {
+                    return None;
+                };
+                Some(Branch {
+                    name: name.to_owned(),
+                    revision: Some(Revision::new(id)),
+                    current: head == "*",
+                    summary: summary.to_owned(),
+                    date: date.to_owned(),
+                    author: author.to_owned(),
+                })
+            })
+            .collect();
+        // A new branch without versions is not listed by git.
+        let current = self
+            .git
+            .command(&self.root)
+            .args(["symbolic-ref", "--quiet", "--short", "HEAD"])
+            .output()?;
+        let current = String::from_utf8_lossy(&current.stdout).trim().to_owned();
+        if !current.is_empty() && !branches.iter().any(|branch| branch.name == current) {
+            branches.push(Branch {
+                name: current,
+                revision: None,
+                current: true,
+                summary: String::new(),
+                date: String::new(),
+                author: String::new(),
+            });
+        }
+        branches.sort_by(|a, b| a.name.cmp(&b.name));
+        Ok(branches)
+    }
+
+    fn create_branch(&self, name: &str, start: &Revision) -> Result<(), VcsError> {
+        self.check_name("branch", &["check-ref-format", "--branch", name], name)?;
+        let output = self
+            .git
+            .command(&self.root)
+            .args(["branch", name, start.as_str()])
+            .output()?;
+        if output.status.success() {
+            return Ok(());
+        }
+        match failure("branch", &self.root, &output) {
+            VcsError::CommandFailed { message, .. } if message.contains("already exists") => {
+                Err(VcsError::BranchExists {
+                    name: name.to_owned(),
+                })
+            }
+            error => Err(error),
+        }
+    }
+
+    fn switch_branch(&self, name: &str) -> Result<(), VcsError> {
+        if !self.branch_exists(name)? {
+            return Err(VcsError::UnknownBranch {
+                name: name.to_owned(),
+            });
+        }
+        let output = self
+            .git
+            .command(&self.root)
+            .args(["switch", "--no-guess", name])
+            .output()?;
+        if output.status.success() {
+            return Ok(());
+        }
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        if stderr.contains("would be overwritten") {
+            let files = stderr
+                .lines()
+                .filter_map(|line| line.strip_prefix('\t'))
+                .map(|path| path.trim().to_owned())
+                .collect();
+            return Err(VcsError::WouldOverwrite { files });
+        }
+        Err(failure("switch", &self.root, &output))
+    }
+
+    fn delete_branch(&self, name: &str, force: bool) -> Result<(), VcsError> {
+        if !self.branch_exists(name)? {
+            return Err(VcsError::UnknownBranch {
+                name: name.to_owned(),
+            });
+        }
+        let flag = if force { "-D" } else { "-d" };
+        let output = self
+            .git
+            .command(&self.root)
+            .args(["branch", flag, name])
+            .output()?;
+        if output.status.success() {
+            return Ok(());
+        }
+        match failure("branch", &self.root, &output) {
+            VcsError::CommandFailed { message, .. } if message.contains("not fully merged") => {
+                Err(VcsError::BranchNotMerged {
+                    name: name.to_owned(),
+                })
+            }
+            error => Err(error),
+        }
+    }
+
+    fn tags(&self) -> Result<Vec<Tag>, VcsError> {
+        let output = self.run(
+            "for-each-ref",
+            &[
+                "for-each-ref",
+                "refs/tags",
+                "--sort=-creatordate",
+                "--format=%(refname:short)%1f%(objectname)%1f%(*objectname)%1f%(contents:subject)%1f%(creatordate:format:%Y-%m-%d %H:%M)%1f%(taggername)",
+            ],
+        )?;
+        Ok(String::from_utf8_lossy(&output.stdout)
+            .lines()
+            .filter_map(|line| {
+                let fields: Vec<&str> = line.split('\x1f').collect();
+                let [name, id, peeled, message, date, tagger] = fields[..] else {
+                    return None;
+                };
+                // Annotated tags point to a tag object; the version is the
+                // object it peels to.
+                let id = if peeled.is_empty() { id } else { peeled };
+                Some(Tag {
+                    name: name.to_owned(),
+                    revision: Revision::new(id),
+                    message: message.to_owned(),
+                    date: date.to_owned(),
+                    tagger: tagger.to_owned(),
+                })
+            })
+            .collect())
+    }
+
+    fn create_tag(
+        &self,
+        name: &str,
+        revision: &Revision,
+        message: &str,
+        tagger: &Identity,
+    ) -> Result<(), VcsError> {
+        let full = format!("refs/tags/{name}");
+        self.check_name("tag", &["check-ref-format", &full], name)?;
+        let output = self
+            .git
+            .command(&self.root)
+            .env("GIT_COMMITTER_NAME", &tagger.name)
+            .env("GIT_COMMITTER_EMAIL", &tagger.email)
+            .args(["tag", "-a", "-m", message, name, revision.as_str()])
+            .output()?;
+        if output.status.success() {
+            return Ok(());
+        }
+        match failure("tag", &self.root, &output) {
+            VcsError::CommandFailed { message, .. } if message.contains("already exists") => {
+                Err(VcsError::TagExists {
+                    name: name.to_owned(),
+                })
+            }
+            error => Err(error),
+        }
+    }
+
+    fn delete_tag(&self, name: &str) -> Result<(), VcsError> {
+        let output = self
+            .git
+            .command(&self.root)
+            .args(["tag", "-d", name])
+            .output()?;
+        if output.status.success() {
+            return Ok(());
+        }
+        match failure("tag", &self.root, &output) {
+            VcsError::CommandFailed { message, .. } if message.contains("not found") => {
+                Err(VcsError::UnknownTag {
+                    name: name.to_owned(),
+                })
+            }
+            error => Err(error),
+        }
     }
 }
 

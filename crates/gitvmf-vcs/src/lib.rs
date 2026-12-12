@@ -73,6 +73,38 @@ pub struct Commit {
     pub body: String,
 }
 
+/// A branch: a line of versions that can be worked on separately.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Branch {
+    /// Its name, such as `main`.
+    pub name: String,
+    /// Its last version, `None` for a branch without versions yet.
+    pub revision: Option<Revision>,
+    /// Whether it is the branch being worked on.
+    pub current: bool,
+    /// Message of its last version.
+    pub summary: String,
+    /// Date of its last version, `YYYY-MM-DD HH:MM`.
+    pub date: String,
+    /// Author of its last version.
+    pub author: String,
+}
+
+/// A tag: a lasting name for one version, such as `v1.0`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Tag {
+    /// Its name.
+    pub name: String,
+    /// The version it names.
+    pub revision: Revision,
+    /// Its message.
+    pub message: String,
+    /// When it was made, `YYYY-MM-DD HH:MM`.
+    pub date: String,
+    /// Who made it, when known.
+    pub tagger: String,
+}
+
 /// Operations on the history of one project.
 ///
 /// Paths are relative to [`Vcs::root`] and use `/` as separator.
@@ -116,4 +148,36 @@ pub trait Vcs {
         from: &Revision,
         to: Option<&Revision>,
     ) -> Result<Vec<FileChange>, VcsError>;
+
+    /// The files of a version, sorted.
+    fn list_files(&self, revision: &Revision) -> Result<Vec<String>, VcsError>;
+
+    /// All branches, sorted by name.
+    fn branches(&self) -> Result<Vec<Branch>, VcsError>;
+
+    /// Starts a branch at a version, without switching to it.
+    fn create_branch(&self, name: &str, start: &Revision) -> Result<(), VcsError>;
+
+    /// Switches to a branch, writing its files to disk. Files with unsaved
+    /// changes are carried over when git can do so safely.
+    fn switch_branch(&self, name: &str) -> Result<(), VcsError>;
+
+    /// Deletes a branch. Without `force`, refuses when that would lose
+    /// versions.
+    fn delete_branch(&self, name: &str, force: bool) -> Result<(), VcsError>;
+
+    /// All tags, newest first.
+    fn tags(&self) -> Result<Vec<Tag>, VcsError>;
+
+    /// Names a version with a tag that records who made it and why.
+    fn create_tag(
+        &self,
+        name: &str,
+        revision: &Revision,
+        message: &str,
+        tagger: &Identity,
+    ) -> Result<(), VcsError>;
+
+    /// Deletes a tag. The version itself is kept.
+    fn delete_tag(&self, name: &str) -> Result<(), VcsError>;
 }

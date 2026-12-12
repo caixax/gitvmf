@@ -46,6 +46,57 @@ pub enum VcsError {
         /// The name or id as given.
         spec: String,
     },
+    /// A branch or tag name git does not accept.
+    #[error(
+        "\"{name}\" cannot be used as a {kind} name: use letters, digits, -, _ and /, without spaces"
+    )]
+    InvalidName {
+        /// `branch` or `tag`.
+        kind: &'static str,
+        /// The name as given.
+        name: String,
+    },
+    /// A branch with that name exists.
+    #[error("there is already a branch called \"{name}\"")]
+    BranchExists {
+        /// The name.
+        name: String,
+    },
+    /// No branch has that name.
+    #[error("there is no branch called \"{name}\"")]
+    UnknownBranch {
+        /// The name.
+        name: String,
+    },
+    /// Deleting the branch would lose versions.
+    #[error(
+        "the branch \"{name}\" has versions that are on no other branch, so deleting it would lose them. Use --force to delete it anyway"
+    )]
+    BranchNotMerged {
+        /// The name.
+        name: String,
+    },
+    /// A tag with that name exists.
+    #[error("there is already a tag called \"{name}\"")]
+    TagExists {
+        /// The name.
+        name: String,
+    },
+    /// No tag has that name.
+    #[error("there is no tag called \"{name}\"")]
+    UnknownTag {
+        /// The name.
+        name: String,
+    },
+    /// Switching versions would overwrite files that are not saved.
+    #[error(
+        "switching would overwrite files that are not saved: {}. Save them, or move them out of the project folder, first",
+        files.join(", ")
+    )]
+    WouldOverwrite {
+        /// The files, relative to the project folder.
+        files: Vec<String>,
+    },
     /// A save was requested but nothing changed.
     #[error("there are no changes to save")]
     NothingToCommit,
