@@ -1,0 +1,27 @@
+﻿// Handcrafted file with unusual but valid KeyValues formatting.
+versioninfo {
+    editorversion 400
+    "editorbuild"   "9540"   // trailing comment
+
+    "mapversion"	"1"
+}
+
+// Blank lines and comments between blocks.
+world
+{
+  "id" "1"
+  "classname" "worldspawn"
+  "message" "a value with {braces} and // slashes"
+  "empty" ""
+  "multiline" "first line
+second line"
+  solid { "id" "2" }
+  "dup" "1"
+  "dup" "2"
+  "unicode" "café ✓"
+}
+unknown_tool_block
+{
+	setting value
+}
+// end of file without a final newline

@@ -1,0 +1,60 @@
+versioninfo
+{
+	"editorversion" "400"
+	"editorbuild" "9540"
+	"mapversion" "12"
+	"formatversion" "100"
+	"prefab" "0"
+}
+visgroups
+{
+}
+viewsettings
+{
+	"bSnapToGrid" "1"
+	"bShowGrid" "1"
+	"bShowLogicalGrid" "0"
+	"nGridSpacing" "16"
+	"bShow3DGrid" "0"
+}
+world
+{
+	"id" "1"
+	"mapversion" "12"
+	"classname" "worldspawn"
+	"detailmaterial" "detail/detailsprites"
+	"detailvbsp" "detail.vbsp"
+	"maxpropscreenwidth" "-1"
+	"skyname" "sky_gitvmf_test"
+	"comment" "Señal de prueba, precio 5 €"
+}
+entity
+{
+	"id" "2"
+	"classname" "game_text"
+	"targetname" "text_welcome"
+	"message" "Bienvenido a la cabaña “gitvmf”"
+	"origin" "0 0 64"
+	editor
+	{
+		"color" "220 30 220"
+		"logicalpos" "[0 0]"
+		"visgroupshown" "1"
+		"visgroupautoshown" "1"
+	}
+}
+cameras
+{
+	"activecamera" "0"
+	camera
+	{
+		"position" "[-512 -384 256]"
+		"look" "[0 0 64]"
+	}
+}
+cordon
+{
+	"mins" "(-1024 -1024 -512)"
+	"maxs" "(1024 1024 512)"
+	"active" "0"
+}
