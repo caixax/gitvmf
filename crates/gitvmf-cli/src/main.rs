@@ -1,5 +1,6 @@
 //! The `gitvmf` command line tool.
 
+mod config;
 mod init;
 mod status;
 
@@ -33,6 +34,8 @@ enum Command {
     Init(init::InitArgs),
     /// Show what changed since the last saved version.
     Status(status::StatusArgs),
+    /// Show or change user and project settings.
+    Config(config::ConfigArgs),
 }
 
 fn main() -> ExitCode {
@@ -59,6 +62,7 @@ fn run(cli: Cli) -> Result<()> {
     match cli.command {
         Command::Init(args) => init::run(&session, &dir, args),
         Command::Status(args) => status::run(&session, &dir, args),
+        Command::Config(args) => config::run(&session, &dir, args),
     }
 }
 
