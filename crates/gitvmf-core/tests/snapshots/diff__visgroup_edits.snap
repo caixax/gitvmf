@@ -1,0 +1,7 @@
+---
+source: crates/gitvmf-core/tests/diff.rs
+expression: text(&diff)
+---
+~ solid 2: added to visgroup 'Lights', removed from visgroup 'Detail'
+~ visgroup 2 'Door frames': name Doors -> Door frames
++ visgroup 9 'Lights'

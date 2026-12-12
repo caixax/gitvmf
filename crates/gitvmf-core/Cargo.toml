@@ -19,6 +19,7 @@ toml_edit.workspace = true
 windows-registry.workspace = true
 
 [dev-dependencies]
+insta.workspace = true
 tempfile.workspace = true
 
 [lints]

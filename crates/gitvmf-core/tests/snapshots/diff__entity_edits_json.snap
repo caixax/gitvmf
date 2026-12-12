@@ -1,0 +1,187 @@
+---
+source: crates/gitvmf-core/tests/diff.rs
+expression: diff
+---
+{
+  "world": [],
+  "objects": [
+    {
+      "kind": "entity",
+      "id": 3,
+      "change": "modified",
+      "classname": "light",
+      "origin": [
+        -32.0,
+        0.0,
+        192.0
+      ],
+      "details": [
+        {
+          "type": "moved",
+          "offset": [
+            -32.0,
+            0.0,
+            0.0
+          ]
+        },
+        {
+          "type": "key_value",
+          "key": "_light",
+          "old": "255 230 200 300",
+          "new": "255 200 150 400"
+        },
+        {
+          "type": "key_value",
+          "key": "_lightscaleHDR",
+          "old": "1",
+          "new": null
+        }
+      ]
+    },
+    {
+      "kind": "entity",
+      "id": 4,
+      "change": "modified",
+      "classname": "func_button",
+      "targetname": "button_alarm",
+      "bounds": {
+        "min": [
+          192.0,
+          -16.0,
+          64.0
+        ],
+        "max": [
+          208.0,
+          0.0,
+          96.0
+        ]
+      },
+      "details": [
+        {
+          "type": "moved",
+          "offset": [
+            0.0,
+            0.0,
+            16.0
+          ]
+        }
+      ]
+    },
+    {
+      "kind": "entity",
+      "id": 6,
+      "change": "modified",
+      "classname": "func_door",
+      "targetname": "door_main",
+      "bounds": {
+        "min": [
+          -64.0,
+          248.0,
+          -0.0
+        ],
+        "max": [
+          64.0,
+          264.0,
+          128.0
+        ]
+      },
+      "details": [
+        {
+          "type": "key_value",
+          "key": "speed",
+          "old": "100",
+          "new": "150"
+        },
+        {
+          "type": "connection_added",
+          "connection": {
+            "output": "OnClose",
+            "target": "relay_alarm",
+            "input": "Trigger",
+            "parameter": "",
+            "delay": "0",
+            "times": "1"
+          }
+        }
+      ]
+    },
+    {
+      "kind": "solid",
+      "id": 7,
+      "change": "modified",
+      "entity": 6,
+      "bounds": {
+        "min": [
+          -64.0,
+          248.0,
+          -0.0
+        ],
+        "max": [
+          64.0,
+          264.0,
+          128.0
+        ]
+      },
+      "details": [
+        {
+          "type": "material",
+          "sides": [
+            12
+          ],
+          "old": "gitvmf_test/metal_door",
+          "new": "GITVMF_TEST/METAL_DOOR_DAMAGED"
+        }
+      ]
+    },
+    {
+      "kind": "entity",
+      "id": 8,
+      "change": "modified",
+      "classname": "logic_relay",
+      "targetname": "relay_alarm",
+      "origin": [
+        64.0,
+        -64.0,
+        16.0
+      ],
+      "details": [
+        {
+          "type": "connection_removed",
+          "connection": {
+            "output": "OnTrigger",
+            "target": "alarm_sound",
+            "input": "PlaySound",
+            "parameter": "",
+            "delay": "0",
+            "times": "-1"
+          }
+        }
+      ]
+    },
+    {
+      "kind": "entity",
+      "id": 20,
+      "change": "added",
+      "classname": "info_target",
+      "targetname": "spawn_marker",
+      "origin": [
+        0.0,
+        64.0,
+        0.0
+      ]
+    },
+    {
+      "kind": "entity",
+      "id": 10,
+      "change": "removed",
+      "classname": "info_overlay",
+      "origin": [
+        200.0,
+        -16.0,
+        64.0
+      ]
+    }
+  ],
+  "visgroups": [],
+  "other": []
+}

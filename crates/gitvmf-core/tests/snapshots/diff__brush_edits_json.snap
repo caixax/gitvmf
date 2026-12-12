@@ -1,0 +1,162 @@
+---
+source: crates/gitvmf-core/tests/diff.rs
+expression: diff
+---
+{
+  "world": [
+    {
+      "key": "skyname",
+      "old": "sky_gitvmf_test",
+      "new": "sky_gitvmf_night"
+    }
+  ],
+  "objects": [
+    {
+      "kind": "solid",
+      "id": 2,
+      "change": "modified",
+      "bounds": {
+        "min": [
+          -192.0,
+          -256.0,
+          -16.0
+        ],
+        "max": [
+          320.0,
+          256.0,
+          0.0
+        ]
+      },
+      "details": [
+        {
+          "type": "moved",
+          "offset": [
+            64.0,
+            0.0,
+            0.0
+          ]
+        }
+      ]
+    },
+    {
+      "kind": "solid",
+      "id": 3,
+      "change": "modified",
+      "bounds": {
+        "min": [
+          0.0,
+          -0.0,
+          -0.0
+        ],
+        "max": [
+          128.0,
+          64.0,
+          64.0
+        ]
+      },
+      "details": [
+        {
+          "type": "material",
+          "sides": [
+            11
+          ],
+          "old": "gitvmf_test/floor_tiles",
+          "new": "GITVMF_TEST/GRASS"
+        },
+        {
+          "type": "texture_alignment",
+          "sides": [
+            7
+          ]
+        }
+      ]
+    },
+    {
+      "kind": "solid",
+      "id": 6,
+      "change": "modified",
+      "bounds": {
+        "min": [
+          -128.0,
+          128.0,
+          -0.0
+        ],
+        "max": [
+          -64.0,
+          192.0,
+          96.0
+        ]
+      },
+      "details": [
+        {
+          "type": "reshaped",
+          "old": {
+            "min": [
+              -128.0,
+              128.0,
+              -0.0
+            ],
+            "max": [
+              -64.0,
+              192.0,
+              64.0
+            ]
+          },
+          "new": {
+            "min": [
+              -128.0,
+              128.0,
+              -0.0
+            ],
+            "max": [
+              -64.0,
+              192.0,
+              96.0
+            ]
+          }
+        },
+        {
+          "type": "color",
+          "old": "0 100 0",
+          "new": "255 0 0"
+        }
+      ]
+    },
+    {
+      "kind": "solid",
+      "id": 30,
+      "change": "added",
+      "bounds": {
+        "min": [
+          -128.0,
+          384.0,
+          -0.0
+        ],
+        "max": [
+          -64.0,
+          448.0,
+          64.0
+        ]
+      }
+    },
+    {
+      "kind": "solid",
+      "id": 4,
+      "change": "removed",
+      "bounds": {
+        "min": [
+          192.0,
+          192.0,
+          -0.0
+        ],
+        "max": [
+          256.0,
+          256.0,
+          64.0
+        ]
+      }
+    }
+  ],
+  "visgroups": [],
+  "other": []
+}

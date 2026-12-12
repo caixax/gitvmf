@@ -1,0 +1,11 @@
+---
+source: crates/gitvmf-core/tests/diff.rs
+expression: text(&diff)
+---
+~ entity 3 light: moved -32 X; _light 255 230 200 300 -> 255 200 150 400; _lightscaleHDR removed (was 1)
+~ entity 4 func_button 'button_alarm': moved +16 Z
+~ entity 6 func_door 'door_main': speed 100 -> 150; new output OnClose > relay_alarm.Trigger, once
+    ~ solid 7: material gitvmf_test/metal_door -> GITVMF_TEST/METAL_DOOR_DAMAGED on side 12
+~ entity 8 logic_relay 'relay_alarm': removed output OnTrigger > alarm_sound.PlaySound
++ entity 20 info_target 'spawn_marker' at (0 64 0)
+- entity 10 info_overlay at (200 -16 64)
