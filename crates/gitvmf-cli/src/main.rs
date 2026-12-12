@@ -1,5 +1,6 @@
 //! The `gitvmf` command line tool.
 
+mod assets;
 mod blame;
 mod config;
 mod filter;
@@ -50,6 +51,8 @@ enum Command {
     /// Show what changed, object by object, between versions or since the
     /// last save.
     Diff(history::DiffArgs),
+    /// Find the materials, models and sounds the maps need, and check them.
+    Assets(assets::AssetsArgs),
     /// Show who created and changed a solid or entity, and when.
     Blame(blame::BlameArgs),
     /// List, create, switch and delete branches.
@@ -94,6 +97,7 @@ fn run(cli: Cli) -> Result<()> {
         Command::Log(args) => history::log(&session, &dir, args),
         Command::Show(args) => history::show(&session, &dir, args),
         Command::Diff(args) => history::diff(&session, &dir, args),
+        Command::Assets(args) => assets::run(&session, &dir, args),
         Command::Blame(args) => blame::run(&session, &dir, args),
         Command::Branch(args) => refs::branch(&session, &dir, args),
         Command::Tag(args) => refs::tag(&session, &dir, args),

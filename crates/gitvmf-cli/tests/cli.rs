@@ -605,3 +605,52 @@ fn branches_tags_and_blame() {
     assert!(stdout(&output).starts_with("v0.1  "), "{}", stdout(&output));
     assert_success(&env.gitvmf(&["-C", "cave", "tag", "delete", "v0.1"]));
 }
+
+#[test]
+fn assets_scan_and_check() {
+    let env = TestEnv::with_identity();
+    write(
+        &env.path("cave/materials/gitvmf_test/metal_door.vmt"),
+        "LightmappedGeneric { $basetexture gitvmf_test/metal_door }",
+    );
+    write(
+        &env.path("cave/materials/gitvmf_test/metal_door.vtf"),
+        "VTF",
+    );
+    project_with_map(&env);
+
+    let output = env.gitvmf(&["-C", "cave", "assets", "check"]);
+    assert_eq!(output.status.code(), Some(1));
+    assert!(
+        stdout(&output).contains("Not in gitvmf.lock yet (2)"),
+        "{}",
+        stdout(&output)
+    );
+    assert!(stderr(&output).contains("cannot be told apart"));
+
+    let output = env.gitvmf(&["-C", "cave", "assets", "scan"]);
+    assert_success(&output);
+    assert!(stdout(&output).contains("2 custom"), "{}", stdout(&output));
+    assert!(stdout(&output).contains("Wrote gitvmf.lock"));
+    let output = env.gitvmf(&["-C", "cave", "assets"]);
+    assert_success(&output);
+    assert!(stdout(&output).contains("All assets are in place"));
+
+    let output = env.gitvmf(&["-C", "cave", "status"]);
+    assert!(
+        stdout(&output).contains("new       gitvmf.lock"),
+        "{}",
+        stdout(&output)
+    );
+    assert!(!stdout(&output).contains("metal_door"));
+    assert_success(&env.gitvmf(&["-C", "cave", "save", "-m", "Lock assets"]));
+
+    write(
+        &env.path("cave/materials/gitvmf_test/metal_door.vtf"),
+        "VTF changed",
+    );
+    let output = env.gitvmf(&["-C", "cave", "assets", "check", "--json"]);
+    assert_eq!(output.status.code(), Some(1));
+    let json: serde_json::Value = serde_json::from_str(&stdout(&output)).unwrap();
+    assert_eq!(json["changed"][0], "materials/gitvmf_test/metal_door.vtf");
+}
