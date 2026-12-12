@@ -9,6 +9,7 @@ publish = false
 
 [workspace.dependencies]
 # Internal crates
+gitvmf-vcs = { path = "crates/gitvmf-vcs" }
 gitvmf-vmf = { path = "crates/gitvmf-vmf" }
 
 # External crates

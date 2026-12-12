@@ -7,3 +7,9 @@
 
 pub mod config;
 pub mod detect;
+pub mod project;
+mod session;
+
+pub use gitvmf_vcs::{Identity, Revision, VcsError};
+pub use project::{Project, ProjectError};
+pub use session::Session;

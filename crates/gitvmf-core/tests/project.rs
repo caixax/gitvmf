@@ -1,0 +1,254 @@
+//! Project creation and status against the real `git` program, isolated
+//! from the settings of the machine running the tests.
+
+use std::ffi::OsString;
+use std::fs;
+use std::path::{Path, PathBuf};
+
+use gitvmf_core::config::{Severity, UserConfig};
+use gitvmf_core::project::{ChangeKind, FileCategory, InitOptions};
+use gitvmf_core::{Project, ProjectError, Session};
+use gitvmf_vcs::Git;
+use tempfile::TempDir;
+
+const IDENTITY: &str = "name = \"Test Mapper\"\nemail = \"mapper@example.com\"\n";
+
+struct Sandbox {
+    dir: TempDir,
+    session: Session,
+}
+
+impl Sandbox {
+    fn new(user_toml: &str) -> Sandbox {
+        let dir = tempfile::tempdir().unwrap();
+        let global = dir.path().join("global.gitconfig");
+        fs::write(&global, "").unwrap();
+        let git = Git::detect_with_env(vec![
+            (OsString::from("GIT_CONFIG_GLOBAL"), global.into_os_string()),
+            (OsString::from("GIT_CONFIG_NOSYSTEM"), OsString::from("1")),
+        ])
+        .unwrap();
+        // Point Steam at an empty folder so the games of this computer do
+        // not change the results.
+        let no_steam = dir.path().join("no-steam");
+        let user = UserConfig::from_toml(&format!(
+            "{user_toml}[steam]\npath = '{}'\n",
+            no_steam.display()
+        ))
+        .unwrap();
+        let session = Session::new(user, None).with_git(git);
+        Sandbox { dir, session }
+    }
+
+    fn path(&self, relative: &str) -> PathBuf {
+        self.dir.path().join(relative)
+    }
+
+    fn init(
+        &self,
+        folder: &str,
+        game: Option<&str>,
+    ) -> Result<gitvmf_core::project::InitReport, ProjectError> {
+        Project::init(
+            &self.session,
+            InitOptions {
+                dir: self.path(folder),
+                game: game.map(str::to_owned),
+                ..InitOptions::default()
+            },
+        )
+    }
+}
+
+fn write(path: &Path, text: &str) {
+    fs::create_dir_all(path.parent().unwrap()).unwrap();
+    fs::write(path, text).unwrap();
+}
+
+#[test]
+fn init_on_an_empty_folder_creates_a_saved_project() {
+    let sandbox = Sandbox::new(IDENTITY);
+    let report = sandbox.init("kz_cave", Some("hl2mp")).unwrap();
+    assert_eq!(report.title, "kz_cave");
+    assert_eq!(report.game, "hl2mp");
+    assert!(report.maps.is_empty());
+    assert_eq!(
+        report.saved,
+        ["gitvmf.toml", ".gitignore", ".gitattributes"]
+    );
+    assert_eq!(report.revision.len(), 7);
+    assert_eq!(report.warnings.len(), 1, "{:?}", report.warnings);
+    assert!(report.warnings[0].contains("was not found on this computer"));
+
+    let root = sandbox.path("kz_cave");
+    let attributes = fs::read_to_string(root.join(".gitattributes")).unwrap();
+    assert!(attributes.contains("*.vmf -text"));
+    let ignore = fs::read_to_string(root.join(".gitignore")).unwrap();
+    assert!(ignore.contains("*.bsp"));
+
+    let project = Project::open(&sandbox.session, &root).unwrap();
+    project.ensure_valid().unwrap();
+    let status = project.status(&sandbox.session).unwrap();
+    assert!(status.is_clean(), "{:?}", status.changes);
+    assert_eq!(status.branch.as_deref(), Some("main"));
+    assert_eq!(
+        status.saved_version.as_deref(),
+        Some(report.revision.as_str())
+    );
+    assert_eq!(status.title, "kz_cave");
+}
+
+#[test]
+fn init_saves_existing_map_sources_and_lists_them() {
+    let sandbox = Sandbox::new(IDENTITY);
+    let root = sandbox.path("arena");
+    write(&root.join("mapsrc/arena.vmf"), "world\r\n{\r\n}\r\n");
+    write(
+        &root.join("mapsrc/instances/door.vmf"),
+        "world\r\n{\r\n}\r\n",
+    );
+    write(&root.join("materials/arena/floor.vtf"), "VTF");
+    write(&root.join(".gitignore"), "my_notes/\n");
+
+    let report = sandbox.init("arena", Some("tf")).unwrap();
+    assert_eq!(
+        report.maps,
+        ["mapsrc/arena.vmf", "mapsrc/instances/door.vmf"]
+    );
+    assert!(
+        report
+            .saved
+            .contains(&"mapsrc/instances/door.vmf".to_owned())
+    );
+    let ignore = fs::read_to_string(root.join(".gitignore")).unwrap();
+    assert!(ignore.starts_with("my_notes/\n"));
+
+    // Assets are not saved by init: they show up as new files.
+    let project = Project::open(&sandbox.session, &root).unwrap();
+    let status = project.status(&sandbox.session).unwrap();
+    assert_eq!(status.changes.len(), 1);
+    assert_eq!(status.changes[0].path, "materials/arena/floor.vtf");
+    assert_eq!(status.changes[0].kind, ChangeKind::Added);
+    assert_eq!(status.changes[0].category, FileCategory::Asset);
+}
+
+#[test]
+fn status_reports_changes_and_problems() {
+    let sandbox = Sandbox::new(IDENTITY);
+    let root = sandbox.path("cave");
+    write(&root.join("mapsrc/cave.vmf"), "world\r\n{\r\n}\r\n");
+    write(&root.join("old.vmf"), "world\r\n{\r\n}\r\n");
+    sandbox.init("cave", Some("hl2mp")).unwrap();
+
+    write(
+        &root.join("mapsrc/cave.vmf"),
+        "world\r\n{\r\n\t\"id\" \"1\"\r\n}\r\n",
+    );
+    write(&root.join("mapsrc/cave_b.vmf"), "world\r\n{\r\n}\r\n");
+    fs::remove_file(root.join("old.vmf")).unwrap();
+    write(&root.join("cave.bsp"), "compiled");
+    write(&root.join("mapsrc/cave.log"), "log");
+
+    let project = Project::open(&sandbox.session, &root.join("mapsrc")).unwrap();
+    let status = project.status(&sandbox.session).unwrap();
+    let changes: Vec<_> = status
+        .changes
+        .iter()
+        .map(|change| (change.path.as_str(), change.kind, change.category))
+        .collect();
+    assert_eq!(
+        changes,
+        [
+            ("mapsrc/cave.vmf", ChangeKind::Modified, FileCategory::Map),
+            ("mapsrc/cave_b.vmf", ChangeKind::Added, FileCategory::Map),
+            ("old.vmf", ChangeKind::Deleted, FileCategory::Map),
+        ]
+    );
+    let messages: Vec<_> = status
+        .issues
+        .iter()
+        .map(|issue| (issue.severity, issue.message.as_str()))
+        .collect();
+    assert!(
+        messages
+            .iter()
+            .any(|(severity, message)| *severity == Severity::Warning
+                && message.starts_with("old.vmf is listed in gitvmf.toml but does not exist"))
+    );
+}
+
+#[test]
+fn init_refuses_an_existing_project() {
+    let sandbox = Sandbox::new(IDENTITY);
+    sandbox.init("cave", Some("hl2mp")).unwrap();
+    assert!(matches!(
+        sandbox.init("cave", Some("hl2mp")),
+        Err(ProjectError::AlreadyExists { .. })
+    ));
+}
+
+#[test]
+fn init_needs_a_name_and_email() {
+    let sandbox = Sandbox::new("name = \"Only Name\"\n");
+    let error = sandbox.init("cave", Some("hl2mp")).unwrap_err();
+    assert!(matches!(error, ProjectError::NoIdentity));
+    assert!(error.to_string().contains("gitvmf config user set email"));
+    assert!(!sandbox.path("cave/gitvmf.toml").exists());
+}
+
+#[test]
+fn init_needs_a_game_when_none_is_installed() {
+    let sandbox = Sandbox::new(IDENTITY);
+    let error = sandbox.init("cave", None).unwrap_err();
+    assert!(matches!(&error, ProjectError::GameNotChosen { detected } if detected.is_empty()));
+    assert!(error.to_string().contains("--game"));
+}
+
+#[test]
+fn init_rejects_an_invalid_title_without_writing_anything() {
+    let sandbox = Sandbox::new(IDENTITY);
+    let error = Project::init(
+        &sandbox.session,
+        InitOptions {
+            dir: sandbox.path("cave"),
+            title: Some("what?".into()),
+            game: Some("hl2mp".into()),
+            ..InitOptions::default()
+        },
+    )
+    .unwrap_err();
+    assert!(matches!(error, ProjectError::InvalidConfig { .. }));
+    assert!(error.to_string().contains("project.title"));
+    assert!(!sandbox.path("cave/gitvmf.toml").exists());
+    assert!(!sandbox.path("cave/.git").exists());
+}
+
+#[test]
+fn init_refuses_a_folder_inside_another_history() {
+    let sandbox = Sandbox::new(IDENTITY);
+    sandbox.init("outer", Some("hl2mp")).unwrap();
+    let error = sandbox.init("outer/inner", Some("hl2mp")).unwrap_err();
+    // The outer folder is a project, but the inner one is part of its history.
+    assert!(
+        matches!(error, ProjectError::NestedHistory { .. }),
+        "unexpected error: {error}"
+    );
+}
+
+#[test]
+fn opening_reports_missing_projects_and_missing_history() {
+    let sandbox = Sandbox::new(IDENTITY);
+    fs::create_dir_all(sandbox.path("empty")).unwrap();
+    assert!(matches!(
+        Project::open(&sandbox.session, &sandbox.path("empty")),
+        Err(ProjectError::NotFound { .. })
+    ));
+    write(
+        &sandbox.path("copied/gitvmf.toml"),
+        "[project]\ntitle = \"copied\"\ngame = \"tf\"\n",
+    );
+    assert!(matches!(
+        Project::open(&sandbox.session, &sandbox.path("copied")),
+        Err(ProjectError::MissingHistory { .. })
+    ));
+}

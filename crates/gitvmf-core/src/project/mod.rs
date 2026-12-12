@@ -1,0 +1,206 @@
+//! A gitvmf project: a folder with `gitvmf.toml` and its history.
+
+pub mod files;
+mod init;
+mod status;
+
+use std::fmt::Write as _;
+use std::path::{Path, PathBuf};
+
+use gitvmf_vcs::{Git, GitRepository, Vcs, VcsError};
+use thiserror::Error;
+
+use crate::config::{ConfigError, ConfigIssue, PROJECT_FILE, ProjectConfig, Severity};
+use crate::session::Session;
+
+pub use init::{InitOptions, InitReport};
+pub use status::{Change, ChangeKind, FileCategory, ProjectStatus, StatusIssue};
+
+/// A project operation failed.
+#[derive(Debug, Error)]
+pub enum ProjectError {
+    /// No `gitvmf.toml` in the folder or its parents.
+    #[error(
+        "no gitvmf project in {} or any folder above it. Create one with: gitvmf init",
+        start.display()
+    )]
+    NotFound {
+        /// Where the search started.
+        start: PathBuf,
+    },
+    /// `gitvmf init` on a folder that already is a project.
+    #[error("{} is already a gitvmf project", root.display())]
+    AlreadyExists {
+        /// The project folder.
+        root: PathBuf,
+    },
+    /// The folder is part of a larger history.
+    #[error(
+        "{} is inside the history of {}. Create the project in {} instead, or move the folder somewhere else",
+        dir.display(),
+        repo_root.display(),
+        repo_root.display()
+    )]
+    NestedHistory {
+        /// The requested folder.
+        dir: PathBuf,
+        /// The root of the history it belongs to.
+        repo_root: PathBuf,
+    },
+    /// The project has a config but its history is gone.
+    #[error(
+        "the project in {} has no history: its hidden .git folder is missing. Restore it from a backup, or remove gitvmf.toml and run gitvmf init again",
+        root.display()
+    )]
+    MissingHistory {
+        /// The project folder.
+        root: PathBuf,
+    },
+    /// The project config has errors.
+    #[error("{}", describe_issues(issues))]
+    InvalidConfig {
+        /// The problems found.
+        issues: Vec<ConfigIssue>,
+    },
+    /// No game was given and it cannot be guessed.
+    #[error("{}", describe_missing_game(detected))]
+    GameNotChosen {
+        /// Ids of the games found on this computer.
+        detected: Vec<String>,
+    },
+    /// Saving needs a name and email.
+    #[error(
+        "gitvmf needs your name and email to record who saved each version. Set them with:\n  gitvmf config user set name \"Your Name\"\n  gitvmf config user set email you@example.com"
+    )]
+    NoIdentity,
+    /// A configuration file cannot be read or written.
+    #[error(transparent)]
+    Config(#[from] ConfigError),
+    /// The history cannot be read or changed.
+    #[error(transparent)]
+    Vcs(#[from] VcsError),
+    /// A file or folder cannot be read or written.
+    #[error("cannot {action}: {source}")]
+    Io {
+        /// What was being done.
+        action: String,
+        /// The underlying error.
+        source: std::io::Error,
+    },
+}
+
+fn describe_issues(issues: &[ConfigIssue]) -> String {
+    let mut text = String::from("gitvmf.toml has problems that must be fixed first:");
+    for issue in issues
+        .iter()
+        .filter(|issue| issue.severity == Severity::Error)
+    {
+        let _ = write!(text, "\n  {issue}");
+    }
+    text
+}
+
+fn describe_missing_game(detected: &[String]) -> String {
+    if detected.is_empty() {
+        "no Source game was found on this computer, so choose the game with --game, for example --game hl2mp".to_owned()
+    } else {
+        format!(
+            "choose the game the map is for with --game. Games found on this computer: {}",
+            detected.join(", ")
+        )
+    }
+}
+
+pub(crate) fn io_error(action: impl Into<String>) -> impl FnOnce(std::io::Error) -> ProjectError {
+    let action = action.into();
+    move |source| ProjectError::Io { action, source }
+}
+
+/// An open project.
+#[derive(Debug)]
+pub struct Project {
+    root: PathBuf,
+    config: ProjectConfig,
+    repo: GitRepository,
+}
+
+impl Project {
+    /// The project folder containing `start`: the nearest folder, going up,
+    /// that holds a `gitvmf.toml`.
+    pub fn find_root(start: &Path) -> Option<PathBuf> {
+        start
+            .ancestors()
+            .find(|dir| dir.join(PROJECT_FILE).is_file())
+            .map(Path::to_path_buf)
+    }
+
+    /// Opens the project containing `start`.
+    ///
+    /// The configuration must parse, but may have validation problems so
+    /// that `status` can still report them.
+    pub fn open(session: &Session, start: &Path) -> Result<Project, ProjectError> {
+        let root = Project::find_root(start).ok_or_else(|| ProjectError::NotFound {
+            start: start.to_path_buf(),
+        })?;
+        let config = ProjectConfig::load(&root.join(PROJECT_FILE))?;
+        let repo = open_history(session.git()?, &root)?;
+        Ok(Project { root, config, repo })
+    }
+
+    /// The project folder.
+    pub fn root(&self) -> &Path {
+        &self.root
+    }
+
+    /// The project configuration.
+    pub fn config(&self) -> &ProjectConfig {
+        &self.config
+    }
+
+    /// The project history.
+    pub fn history(&self) -> &dyn Vcs {
+        &self.repo
+    }
+
+    /// Fails if the configuration has errors.
+    pub fn ensure_valid(&self) -> Result<(), ProjectError> {
+        let issues = self.config.validate();
+        if issues.iter().any(|issue| issue.severity == Severity::Error) {
+            return Err(ProjectError::InvalidConfig { issues });
+        }
+        Ok(())
+    }
+}
+
+/// Opens the history of a project folder, which must be the root of its
+/// own history.
+fn open_history(git: &Git, root: &Path) -> Result<GitRepository, ProjectError> {
+    let repo = match git.open(root) {
+        Ok(repo) => repo,
+        Err(VcsError::NotARepository { .. }) => {
+            return Err(ProjectError::MissingHistory {
+                root: root.to_path_buf(),
+            });
+        }
+        Err(error) => return Err(error.into()),
+    };
+    if !same_folder(repo.root(), root) {
+        return Err(ProjectError::NestedHistory {
+            dir: root.to_path_buf(),
+            repo_root: repo.root().to_path_buf(),
+        });
+    }
+    Ok(repo)
+}
+
+/// Whether two paths name the same folder.
+pub(crate) fn same_folder(a: &Path, b: &Path) -> bool {
+    match (canonical(a), canonical(b)) {
+        (Some(a), Some(b)) => a == b,
+        _ => a == b,
+    }
+}
+
+fn canonical(path: &Path) -> Option<PathBuf> {
+    std::fs::canonicalize(path).ok()
+}

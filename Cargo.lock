@@ -397,6 +397,7 @@ name = "gitvmf-core"
 version = "0.1.0"
 dependencies = [
  "directories",
+ "gitvmf-vcs",
  "gitvmf-vmf",
  "serde",
  "tempfile",
