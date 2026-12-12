@@ -1,0 +1,8 @@
+# Store text files with LF line endings, whatever the platform.
+* text=auto eol=lf
+
+# Map sources and test fixtures must stay byte-for-byte identical, line
+# endings included, because round-trip tests compare raw bytes.
+*.vmf -text
+*.map -text
+tests/fixtures/** -text
