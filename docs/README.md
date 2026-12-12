@@ -6,10 +6,11 @@ Design notes and file format references. Documents are added as the features the
 | ------------------------------------ | ---------------------------------------------- |
 | [architecture.md](architecture.md)   | Crates, dependency rules and coding policies   |
 | [vmf.md](vmf.md)                     | VMF model, lossless rules, typed views, ids, geometry |
+| [config.md](config.md)               | Every setting of `gitvmf.toml` and `user.toml`, and how detection works |
+| [cli.md](cli.md)                     | Commands, options, exit codes and JSON output |
 
 Planned:
 
-- `config.md`: every field of `user.toml` and `gitvmf.toml`.
 - `diff-json.md`: the JSON schema of semantic diff output.
 - `id-references.md`: keyvalues that refer to solid, side or entity ids, used when merges renumber ids.
 - `gvsnap.md`: the `.gvsnap` snapshot file format.

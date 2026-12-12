@@ -2,7 +2,7 @@
 
 Version control for Source engine map projects made with Hammer.
 
-> **Status: early development.** Nothing is usable by mappers yet. The VMF library (lossless parsing and writing, typed access, brush geometry) is in place; the command line tool builds and runs but has no commands so far.
+> **Status: early development.** The VMF library (lossless parsing and writing, typed access, brush geometry) is in place, and the command line tool can create projects, show unsaved changes and manage settings. Saving versions and semantic diffs come next.
 
 ## Why
 
@@ -19,6 +19,17 @@ Mappers who work on the same map have no good way to track changes, collaborate 
 - **Remotes**: push and pull to any git host (GitHub, Forgejo, Gitea), with binary assets in Git LFS.
 - **Compile and release**: run compile profiles, detect leaks and errors, pack custom content into the BSP, tag the version and build a release zip with a changelog.
 - A command line tool first, then a native desktop application. Source first, GoldSrc later.
+
+## Quick start
+
+```sh
+gitvmf init --game hl2mp        # turn the current folder into a project
+gitvmf status                   # what changed since the last saved version
+gitvmf config user              # your name, Steam, games and tools found
+gitvmf config user set name "Your Name"
+```
+
+See [docs/cli.md](docs/cli.md) for every command and [docs/config.md](docs/config.md) for every setting.
 
 ## Building
 
