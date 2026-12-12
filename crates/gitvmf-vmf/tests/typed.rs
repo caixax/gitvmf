@@ -163,3 +163,91 @@ fn field_errors_are_reported() {
         })
     );
 }
+
+#[test]
+fn version_info_and_view_settings() {
+    let document = fixture("minimal.vmf");
+    let version = document.version_info().unwrap();
+    assert_eq!(version.editor_version(), Ok(400));
+    assert_eq!(version.editor_build(), Ok(9540));
+    assert_eq!(version.map_version(), Ok(3));
+    assert_eq!(version.format_version(), Ok(100));
+    assert_eq!(version.is_prefab(), Ok(false));
+    let view = document.view_settings().unwrap();
+    assert_eq!(view.snap_to_grid(), Ok(Some(true)));
+    assert_eq!(view.show_grid(), Ok(Some(true)));
+    assert_eq!(view.show_logical_grid(), Ok(Some(false)));
+    assert_eq!(view.grid_spacing(), Ok(Some(16)));
+    assert_eq!(view.show_3d_grid(), Ok(Some(false)));
+    assert_eq!(document.world().unwrap().solids().count(), 0);
+    assert_eq!(document.visgroups().count(), 0);
+}
+
+#[test]
+fn nested_visgroups() {
+    let document = fixture("visgroups.vmf");
+    let top: Vec<_> = document
+        .visgroups()
+        .map(|visgroup| visgroup.name().unwrap())
+        .collect();
+    assert_eq!(top, ["Gameplay", "Detail"]);
+    let all: Vec<_> = document
+        .all_visgroups()
+        .iter()
+        .map(|visgroup| (visgroup.name().unwrap(), visgroup.id().unwrap()))
+        .collect();
+    assert_eq!(
+        all,
+        [
+            ("Gameplay", 1),
+            ("Doors", 2),
+            ("Triggers", 4),
+            ("Detail", 3)
+        ]
+    );
+    let gameplay = document.visgroups().next().unwrap();
+    assert_eq!(gameplay.color(), Ok(Some([65, 45, 0])));
+    assert_eq!(gameplay.children().count(), 2);
+}
+
+#[test]
+fn cameras_and_old_style_cordon() {
+    let document = fixture("brushes.vmf");
+    let cameras = document.cameras().unwrap();
+    assert_eq!(cameras.active_camera(), Ok(Some(0)));
+    let camera = cameras.cameras().next().unwrap();
+    assert_eq!(camera.position(), Ok(Vec3::new(-512.0, -384.0, 256.0)));
+    assert_eq!(camera.look(), Ok(Vec3::new(0.0, 0.0, 64.0)));
+    let cordon = document.cordon().unwrap();
+    assert_eq!(cordon.name(), None);
+    assert_eq!(cordon.active(), Ok(Some(false)));
+    let boxes = cordon.boxes().unwrap();
+    assert_eq!(boxes.len(), 1);
+    assert_eq!(boxes[0].min, Vec3::new(-1024.0, -1024.0, -512.0));
+    assert_eq!(boxes[0].max, Vec3::new(1024.0, 1024.0, 512.0));
+    assert!(document.cordons().is_none());
+}
+
+#[test]
+fn hammer_plus_plus_blocks() {
+    let document = fixture("hammerplusplus.vmf");
+    let cordons = document.cordons().unwrap();
+    assert_eq!(cordons.active(), Ok(Some(false)));
+    let all: Vec<_> = cordons.cordons().collect();
+    assert_eq!(all.len(), 2);
+    assert_eq!(all[0].name(), Some("main area"));
+    assert_eq!(all[0].active(), Ok(Some(true)));
+    assert_eq!(all[0].boxes().unwrap().len(), 1);
+    let lobby = all[1].boxes().unwrap();
+    assert_eq!(lobby.len(), 2);
+    assert_eq!(lobby[1].max, Vec3::new(2304.0, 256.0, 256.0));
+    assert!(document.cordon().is_none());
+
+    // Unknown blocks stay reachable through the generic tree.
+    let side = document.solids().next().unwrap().sides().next().unwrap();
+    let vertices = side.block().block("vertices_plus").unwrap();
+    assert_eq!(
+        vertices.get_all("v").collect::<Vec<_>>(),
+        ["-128 128 16", "128 128 16", "128 -128 16", "-128 -128 16"]
+    );
+}
