@@ -687,3 +687,124 @@ fn lfs_mode_sets_up_git_lfs() {
     // A second open has nothing left to do.
     assert!(Project::open(&session, &root).unwrap().notices().is_empty());
 }
+
+/// A stand-in for a compiler: prints the lines and exits with the code.
+fn fake_tool(dir: &Path, name: &str, lines: &[&str], code: i32) -> PathBuf {
+    fs::create_dir_all(dir).unwrap();
+    if cfg!(windows) {
+        let path = dir.join(format!("{name}.bat"));
+        let mut script = String::from("@echo off\r\n");
+        for line in lines {
+            script.push_str(&format!("echo {line}\r\n"));
+        }
+        script.push_str(&format!("exit /b {code}\r\n"));
+        fs::write(&path, script).unwrap();
+        path
+    } else {
+        let path = dir.join(name);
+        let mut script = String::from("#!/bin/sh\n");
+        for line in lines {
+            script.push_str(&format!("echo '{line}'\n"));
+        }
+        script.push_str(&format!("exit {code}\n"));
+        fs::write(&path, script).unwrap();
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            fs::set_permissions(&path, fs::Permissions::from_mode(0o755)).unwrap();
+        }
+        path
+    }
+}
+
+fn compiler_setup(tools: &Path, vbsp_lines: &[&str]) -> String {
+    let game = tools.join("game/hl2mp");
+    write(&game.join("gameinfo.txt"), "GameInfo { }");
+    let vbsp = fake_tool(tools, "vbsp", vbsp_lines, 0);
+    let vvis = fake_tool(tools, "vvis", &["fake vvis"], 0);
+    let vrad = fake_tool(tools, "vrad", &["Warning: fake light warning"], 0);
+    format!(
+        "{IDENTITY}[games.hl2mp]\ngame_dir = '{}'\nvbsp = '{}'\nvvis = '{}'\nvrad = '{}'\n",
+        game.display(),
+        vbsp.display(),
+        vvis.display(),
+        vrad.display()
+    )
+}
+
+#[test]
+fn maps_compile_with_the_game_tools() {
+    use gitvmf_core::compile::{CompileEvent, Step};
+    use gitvmf_core::project::CompileOptions;
+
+    let tools = tempfile::tempdir().unwrap();
+    let sandbox = Sandbox::new(&compiler_setup(
+        tools.path(),
+        &["fake vbsp", "Processing areas...done"],
+    ));
+    write(
+        &sandbox.path("cave/mapsrc/cave.vmf"),
+        &fixture_text("brushes.vmf"),
+    );
+    sandbox.init("cave", Some("hl2mp")).unwrap();
+    let project = Project::open(&sandbox.session, &sandbox.path("cave")).unwrap();
+
+    let mut started = Vec::new();
+    let mut lines = Vec::new();
+    let report = project
+        .compile(
+            &sandbox.session,
+            &CompileOptions::default(),
+            &mut |event| match event {
+                CompileEvent::Started { step, command, .. } => {
+                    started.push((step, command.to_owned()))
+                }
+                CompileEvent::Output { line, .. } => lines.push(line.to_owned()),
+            },
+        )
+        .unwrap();
+    assert_eq!(report.profile, "fast");
+    assert!(report.success(), "{report:?}");
+    let map = &report.maps[0];
+    assert!(map.is_clean());
+    assert_eq!(map.steps.len(), 3);
+    assert_eq!(map.steps[2].issues.len(), 1);
+    assert!(map.bsp.ends_with("mapsrc/cave.bsp"));
+    let steps: Vec<Step> = started.iter().map(|(step, _)| *step).collect();
+    assert_eq!(steps, [Step::Vbsp, Step::Vvis, Step::Vrad]);
+    assert!(started[1].1.contains("-fast -game"), "{}", started[1].1);
+    assert!(lines.contains(&"fake vvis".to_owned()), "{lines:?}");
+
+    assert!(matches!(
+        project.compile(
+            &sandbox.session,
+            &CompileOptions {
+                profile: Some("nope".into()),
+                ..CompileOptions::default()
+            },
+            &mut |_| {}
+        ),
+        Err(ProjectError::UnknownProfile { .. })
+    ));
+}
+
+#[test]
+fn a_leak_stops_the_compile_and_names_the_pointfile() {
+    use gitvmf_core::project::CompileOptions;
+
+    let tools = tempfile::tempdir().unwrap();
+    let sandbox = Sandbox::new(&compiler_setup(tools.path(), &["**** leaked ****"]));
+    write(
+        &sandbox.path("cave/mapsrc/cave.vmf"),
+        &fixture_text("brushes.vmf"),
+    );
+    sandbox.init("cave", Some("hl2mp")).unwrap();
+    let project = Project::open(&sandbox.session, &sandbox.path("cave")).unwrap();
+    let report = project
+        .compile(&sandbox.session, &CompileOptions::default(), &mut |_| {})
+        .unwrap();
+    let map = &report.maps[0];
+    assert!(!map.success);
+    assert_eq!(map.steps.len(), 1);
+    assert!(map.leak_file.as_ref().unwrap().ends_with("mapsrc/cave.lin"));
+}

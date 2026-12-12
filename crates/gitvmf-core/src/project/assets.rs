@@ -38,8 +38,17 @@ impl Project {
     /// Finds every asset the maps of the project need, without writing
     /// anything.
     pub fn scan_assets(&self, session: &Session) -> Result<AssetScan, ProjectError> {
+        self.scan_assets_of(session, &find_map_sources(&self.root)?)
+    }
+
+    /// Finds the assets some maps need (paths relative to the project).
+    pub fn scan_assets_of(
+        &self,
+        session: &Session,
+        paths: &[String],
+    ) -> Result<AssetScan, ProjectError> {
         let mut maps = Vec::new();
-        for path in find_map_sources(&self.root)? {
+        for path in paths.iter().cloned() {
             let bytes =
                 std::fs::read(self.root.join(&path)).map_err(io_error(format!("read {path}")))?;
             maps.push((path, bytes));

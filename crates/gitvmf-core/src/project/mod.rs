@@ -3,6 +3,7 @@
 mod assets;
 mod blame;
 mod branches;
+mod compile;
 pub mod files;
 mod history;
 mod init;
@@ -21,6 +22,7 @@ use crate::session::Session;
 pub use assets::AssetCheck;
 pub use blame::{Blame, BlameEvent, BlameTarget, KeyBlame};
 pub use branches::{BranchInfo, SwitchReport, TagInfo};
+pub use compile::{CompileOptions, CompileReport, MapReport};
 pub use history::{
     DIFF_FORMAT, FileDiff, MapComparison, MapCounts, SaveReport, VersionDiff, compare_map_bytes,
 };
@@ -142,6 +144,35 @@ pub enum ProjectError {
         "this project stores assets with Git LFS (assets.mode is lfs), which is not installed. Install it from https://git-lfs.com and try again"
     )]
     LfsMissing,
+    /// A compile profile that does not exist.
+    #[error("there is no compile profile called \"{name}\"; the profiles are: {}", available.join(", "))]
+    UnknownProfile {
+        /// The name asked for.
+        name: String,
+        /// The profiles in gitvmf.toml.
+        available: Vec<String>,
+    },
+    /// Nothing to compile.
+    #[error("no maps to compile: list them in project.maps in gitvmf.toml")]
+    NoMaps,
+    /// The game is needed and not installed.
+    #[error(
+        "the game \"{game}\" was not found on this computer, so maps cannot be compiled. If it is installed, set its folder with: gitvmf config user set games.{game}.game_dir <folder>"
+    )]
+    GameNotInstalled {
+        /// The game id.
+        game: String,
+    },
+    /// A compiler is needed and not found.
+    #[error(
+        "{tool} was not found for {game}. Set it with: gitvmf config user set games.{game}.{tool} <path>"
+    )]
+    ToolMissing {
+        /// The tool name.
+        tool: String,
+        /// The game id.
+        game: String,
+    },
     /// Saving needs a name and email.
     #[error(
         "gitvmf needs your name and email to record who saved each version. Set them with:\n  gitvmf config user set name \"Your Name\"\n  gitvmf config user set email you@example.com"

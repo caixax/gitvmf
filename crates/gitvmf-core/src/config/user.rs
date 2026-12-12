@@ -77,6 +77,9 @@ pub struct GameSettings {
     /// The bspzip executable.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub bspzip: Option<PathBuf>,
+    /// The game program, used to build cubemaps.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub game_exe: Option<PathBuf>,
 }
 
 impl UserConfig {
@@ -150,6 +153,7 @@ impl UserConfig {
                 ("vvis", &game.vvis),
                 ("vrad", &game.vrad),
                 ("bspzip", &game.bspzip),
+                ("game_exe", &game.game_exe),
             ] {
                 paths.push((format!("games.{id}.{field}"), path.as_ref()));
             }

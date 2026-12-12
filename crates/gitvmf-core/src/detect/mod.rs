@@ -52,6 +52,8 @@ pub struct GameInstall {
     pub origin: Origin,
     /// The tools that were found or configured.
     pub tools: BTreeMap<Tool, ToolLocation>,
+    /// The game program, used to build cubemaps.
+    pub executable: Option<PathBuf>,
 }
 
 impl GameInstall {
@@ -116,6 +118,7 @@ impl Environment {
                 game_dir: None,
                 origin: Origin::Configured,
                 tools: BTreeMap::new(),
+                executable: None,
             });
             if let Some(settings) = settings {
                 apply_settings(&mut game, settings);
@@ -132,6 +135,7 @@ impl Environment {
                 game_dir: None,
                 origin: Origin::Configured,
                 tools: BTreeMap::new(),
+                executable: None,
             };
             apply_settings(&mut game, settings);
             games.push(game);
@@ -176,6 +180,7 @@ fn detect_known_game(known: &KnownGame, libraries: &[PathBuf]) -> Option<GameIns
         game_dir: Some(install.join(known.id)),
         origin: Origin::Detected,
         tools,
+        executable: find_executable(&install, known.id),
     })
 }
 
@@ -184,6 +189,21 @@ fn detect_known_game(known: &KnownGame, libraries: &[PathBuf]) -> Option<GameIns
 fn app_folder(library: &Path, app_id: u32, default_dir: &str) -> PathBuf {
     let dir = app_install_dir(library, app_id).unwrap_or_else(|| default_dir.to_owned());
     library.join("steamapps").join("common").join(dir)
+}
+
+/// The game program in an install folder, 64-bit builds first.
+fn find_executable(install: &Path, id: &str) -> Option<PathBuf> {
+    [
+        format!("{id}_win64.exe"),
+        "hl2_win64.exe".to_owned(),
+        format!("{id}.exe"),
+        "hl2.exe".to_owned(),
+        "bin/win64/gmod.exe".to_owned(),
+        "gmod.exe".to_owned(),
+    ]
+    .iter()
+    .map(|name| install.join(name))
+    .find(|path| path.is_file())
 }
 
 /// Tools found in the usual folders of an install.
@@ -225,6 +245,13 @@ fn apply_settings(game: &mut GameInstall, settings: &GameSettings) {
         {
             game.tools = find_tools(install);
         }
+    }
+    if let Some(executable) = &settings.game_exe {
+        game.executable = Some(executable.clone());
+    } else if game.executable.is_none()
+        && let Some(install) = game.game_dir.as_deref().and_then(Path::parent)
+    {
+        game.executable = find_executable(install, &game.id);
     }
     if let Some(bin_dir) = &settings.bin_dir {
         for tool in Tool::ALL {

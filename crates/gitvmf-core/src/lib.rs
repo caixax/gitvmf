@@ -6,6 +6,7 @@
 //! frontends stay thin layers over this crate.
 
 pub mod assets;
+pub mod compile;
 pub mod config;
 pub mod detect;
 pub mod diff;
