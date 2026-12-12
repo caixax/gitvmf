@@ -1,0 +1,34 @@
+# Architecture
+
+gitvmf is a Cargo workspace. All logic lives in libraries; the command line tool and the desktop application are thin frontends over `gitvmf-core`.
+
+## Crates
+
+| Crate         | Kind    | Responsibility                                                    |
+| ------------- | ------- | ----------------------------------------------------------------- |
+| `gitvmf-vmf`  | library | KeyValues/VMF lexer, parser, lossless writer, typed model, geometry helpers |
+| `gitvmf-vcs`  | library | `Vcs` trait and a backend that drives the system `git` and `git-lfs` |
+| `gitvmf-core` | library | Project model, configuration, normalization, diff, merge, assets, compile, snapshots |
+| `gitvmf-cli`  | binary  | `gitvmf`, the command line tool                                   |
+| `gitvmf-gui`  | binary  | `gitvmf-gui`, the native desktop application                      |
+
+## Dependency rules
+
+```
+gitvmf-cli ---.
+              +--> gitvmf-core --+--> gitvmf-vmf
+gitvmf-gui ---'                  '--> gitvmf-vcs
+```
+
+- `gitvmf-vmf` and `gitvmf-vcs` do not depend on any other gitvmf crate.
+- Frontends only talk to `gitvmf-core`. If a frontend needs something from a lower crate, `gitvmf-core` exposes it.
+- Nothing in a library prints to stdout or stderr. Libraries return values and errors; frontends decide how to present them.
+
+## Policies
+
+- **Errors**: `thiserror` types in libraries, `anyhow` only in binaries. Messages are written for mappers, not programmers: say what went wrong and what to do about it.
+- **Logging**: `tracing`. The command line tool shows warnings by default, debug output with `--verbose`, and the `GITVMF_LOG` environment variable overrides the filter.
+- **Platforms**: Windows is the primary target because Hammer only runs there. Core and the command line tool must also build and pass tests on Linux. Paths are handled with `std::path` and never assume a separator.
+- **Unsafe code** is denied workspace-wide. Any exception needs a local `#[allow(unsafe_code)]` with a comment explaining why it is needed.
+- **Test fixtures** are handcrafted minimal files. No game content (Valve maps, textures, models) is ever committed.
+- **Line endings**: the repository stores text with LF. Map sources and test fixtures are excluded from line ending conversion so round-trip tests can compare raw bytes.
