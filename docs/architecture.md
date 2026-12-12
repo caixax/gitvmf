@@ -24,6 +24,17 @@ gitvmf-gui ---'                  '--> gitvmf-vcs
 - Frontends only talk to `gitvmf-core`. If a frontend needs something from a lower crate, `gitvmf-core` exposes it.
 - Nothing in a library prints to stdout or stderr. Libraries return values and errors; frontends decide how to present them.
 
+## Inside `gitvmf-core`
+
+| Module      | Responsibility |
+| ----------- | -------------- |
+| `config`    | `gitvmf.toml` and `user.toml`: parsing, validation, comment-preserving edits |
+| `detect`    | Steam, libraries, installed games, Hammer and compilers, with user overrides |
+| `project`   | Creating and opening projects, status, the managed `.gitignore` and `.gitattributes` blocks |
+| `Session`   | Per-run context: user settings, git and detection, each looked up on first use |
+
+The history is reached through the `Vcs` trait of `gitvmf-vcs`. Its git backend runs the system `git` with English messages and no prompts, and turns common failures into messages for mappers. Tests give it an empty global git config so the machine settings never leak in.
+
 ## Policies
 
 - **Errors**: `thiserror` types in libraries, `anyhow` only in binaries. Messages are written for mappers, not programmers: say what went wrong and what to do about it.
