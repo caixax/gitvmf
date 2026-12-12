@@ -5,6 +5,7 @@ Design notes and file format references. Documents are added as the features the
 | Document                             | Contents                                       |
 | ------------------------------------ | ---------------------------------------------- |
 | [architecture.md](architecture.md)   | Crates, dependency rules and coding policies   |
+| [vmf.md](vmf.md)                     | VMF model, lossless rules, typed views, ids, geometry |
 
 Planned:
 
