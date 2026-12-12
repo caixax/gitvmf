@@ -517,3 +517,91 @@ fn visual_diff_map_is_written() {
     assert_eq!(output.status.code(), Some(1));
     assert!(stderr(&output).contains("no map changed"));
 }
+
+#[test]
+fn branches_tags_and_blame() {
+    let env = TestEnv::with_identity();
+    let map = project_with_map(&env);
+    let edit = |from: &str, to: &str| {
+        let text = fs::read_to_string(&map).unwrap().replace(from, to);
+        fs::write(&map, text).unwrap();
+    };
+    edit("\"speed\" \"100\"", "\"speed\" \"150\"");
+    assert_success(&env.gitvmf(&["-C", "cave", "save", "-m", "Faster door"]));
+    let output = env.gitvmf(&["-C", "cave", "tag", "new", "v0.1", "-m", "First playtest"]);
+    assert_success(&output);
+    assert!(stdout(&output).contains("as v0.1"));
+
+    let output = env.gitvmf(&["-C", "cave", "branch", "new", "lights", "--switch"]);
+    assert_success(&output);
+    assert!(stdout(&output).contains("Switched to branch lights."));
+    edit(
+        "\"_light\" \"255 230 200 300\"",
+        "\"_light\" \"255 0 0 500\"",
+    );
+    assert_success(&env.gitvmf(&["-C", "cave", "save"]));
+
+    let output = env.gitvmf(&["-C", "cave", "branch"]);
+    let text = stdout(&output);
+    assert!(text.starts_with("* lights  "), "{text}");
+    assert!(text.contains("\n  main    "), "{text}");
+
+    let output = env.gitvmf(&["-C", "cave", "log", "--changes"]);
+    let text = stdout(&output);
+    assert!(
+        text.contains("[lights] cave.vmf: 1 entity changed"),
+        "{text}"
+    );
+    assert!(text.contains("[main, v0.1] Faster door"), "{text}");
+    assert!(text.contains("    mapsrc/cave.vmf: new map"), "{text}");
+    let output = env.gitvmf(&["-C", "cave", "log", "--json", "--changes", "-n", "1"]);
+    let json: serde_json::Value = serde_json::from_str(&stdout(&output)).unwrap();
+    assert_eq!(json[0]["labels"][0], "lights");
+    assert_eq!(json[0]["changes"][0]["description"], "1 entity changed");
+
+    // Unsaved work blocks switching; the other branch's map comes back.
+    edit("\"wait\" \"3\"", "\"wait\" \"9\"");
+    let output = env.gitvmf(&["-C", "cave", "branch", "switch", "main"]);
+    assert_eq!(output.status.code(), Some(1));
+    assert!(stderr(&output).contains("unsaved changes: mapsrc/cave.vmf"));
+    edit("\"wait\" \"9\"", "\"wait\" \"3\"");
+    assert_success(&env.gitvmf(&["-C", "cave", "branch", "switch", "main"]));
+    assert!(
+        fs::read_to_string(&map)
+            .unwrap()
+            .contains("\"_light\" \"255 230 200 300\"")
+    );
+
+    let output = env.gitvmf(&["-C", "cave", "blame", "door_main"]);
+    assert_success(&output);
+    let text = stdout(&output);
+    assert!(
+        text.starts_with("entity 6 func_door 'door_main' in mapsrc/cave.vmf"),
+        "{text}"
+    );
+    assert!(text.contains("Start project cave"), "{text}");
+    assert!(
+        text.contains("      ~ entity 6 func_door 'door_main': speed 100 -> 150"),
+        "{text}"
+    );
+    let speed = text
+        .lines()
+        .find(|line| line.trim_start().starts_with("speed"))
+        .unwrap();
+    assert!(
+        speed.contains("150") && speed.contains("Test Mapper"),
+        "{speed}"
+    );
+    let output = env.gitvmf(&["-C", "cave", "blame", "6", "--json"]);
+    let json: serde_json::Value = serde_json::from_str(&stdout(&output)).unwrap();
+    assert_eq!(json["events"].as_array().unwrap().len(), 2);
+    assert_eq!(json["events"][1]["change"], "modified");
+
+    let output = env.gitvmf(&["-C", "cave", "branch", "delete", "lights"]);
+    assert_eq!(output.status.code(), Some(1));
+    assert!(stderr(&output).contains("--force"));
+    assert_success(&env.gitvmf(&["-C", "cave", "branch", "delete", "lights", "--force"]));
+    let output = env.gitvmf(&["-C", "cave", "tag"]);
+    assert!(stdout(&output).starts_with("v0.1  "), "{}", stdout(&output));
+    assert_success(&env.gitvmf(&["-C", "cave", "tag", "delete", "v0.1"]));
+}
