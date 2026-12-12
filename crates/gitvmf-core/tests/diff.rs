@@ -131,8 +131,8 @@ fn renumbered_sides_are_not_changes() {
     assert!(diff_maps(&old, &new).is_empty());
 }
 
-#[test]
-fn brush_edits_are_described() {
+/// brushes.vmf and a copy with typical brush edits.
+fn brush_scenario() -> (Document, Document) {
     let old = fixture("brushes.vmf");
     let mut new = old.clone();
     {
@@ -182,6 +182,12 @@ fn brush_edits_are_described() {
         top.set("plane", "(-128 192 96) (-64 192 96) (-64 128 96)");
     }
 
+    (old, new)
+}
+
+#[test]
+fn brush_edits_are_described() {
+    let (old, new) = brush_scenario();
     let diff = diff_maps(&old, &new);
     insta::assert_snapshot!("brush_edits", text(&diff));
     insta::assert_json_snapshot!("brush_edits_json", diff);
@@ -191,8 +197,8 @@ fn brush_edits_are_described() {
     );
 }
 
-#[test]
-fn entity_edits_are_described() {
+/// entities.vmf and a copy with typical entity edits.
+fn entity_scenario() -> (Document, Document) {
     let old = fixture("entities.vmf");
     let mut new = old.clone();
     {
@@ -239,6 +245,12 @@ fn entity_edits_are_described() {
         new.push_block(marker);
     }
 
+    (old, new)
+}
+
+#[test]
+fn entity_edits_are_described() {
+    let (old, new) = entity_scenario();
     let diff = diff_maps(&old, &new);
     insta::assert_snapshot!("entity_edits", text(&diff));
     insta::assert_json_snapshot!("entity_edits_json", diff);
@@ -274,4 +286,98 @@ fn visgroup_edits_are_described() {
     }
     let diff = diff_maps(&old, &new);
     insta::assert_snapshot!("visgroup_edits", text(&diff));
+}
+
+/// Ids of the objects in a visgroup of a visual diff map.
+fn members(document: &Document, visgroup: &str) -> Vec<String> {
+    let id = document
+        .all_visgroups()
+        .into_iter()
+        .find(|group| group.name() == Ok(visgroup))
+        .and_then(|group| group.id().ok())
+        .unwrap()
+        .to_string();
+    let mut found = Vec::new();
+    fn walk(items: &[Item], id: &str, found: &mut Vec<String>) {
+        for block in items.iter().filter_map(Item::as_block) {
+            let member = block
+                .block("editor")
+                .is_some_and(|editor| editor.get_all("visgroupid").any(|value| value == id));
+            if member && (block.is_named("solid") || block.is_named("entity")) {
+                found.push(format!("{} {}", block.name, block.get("id").unwrap_or("?")));
+            }
+            walk(&block.items, id, found);
+        }
+    }
+    walk(&document.items, &id, &mut found);
+    found
+}
+
+#[test]
+fn visual_diff_groups_changes_in_visgroups() {
+    use gitvmf_core::diff::visual::visual_diff;
+
+    let (old, new) = brush_scenario();
+    let diff = diff_maps(&old, &new);
+    let visual = visual_diff(&old, &new, &diff);
+    // The visual map is a valid map that round-trips.
+    let reparsed = Document::parse(&visual.to_bytes().unwrap()).unwrap();
+    assert_eq!(reparsed.id_problems(), []);
+    assert_eq!(members(&reparsed, "gitvmf_added"), ["solid 30"]);
+    assert_eq!(
+        members(&reparsed, "gitvmf_modified"),
+        ["solid 2", "solid 3", "solid 6"]
+    );
+    assert_eq!(members(&reparsed, "gitvmf_removed"), ["solid 4"]);
+
+    let (old, new) = entity_scenario();
+    let diff = diff_maps(&old, &new);
+    let visual = visual_diff(&old, &new, &diff);
+    let reparsed = Document::parse(&visual.to_bytes().unwrap()).unwrap();
+    assert_eq!(reparsed.id_problems(), []);
+    assert_eq!(members(&reparsed, "gitvmf_added"), ["entity 20"]);
+    assert_eq!(
+        members(&reparsed, "gitvmf_modified"),
+        ["entity 3", "entity 4", "entity 6", "solid 7", "entity 8"]
+    );
+    assert_eq!(members(&reparsed, "gitvmf_removed"), ["entity 10"]);
+}
+
+#[test]
+fn removed_objects_get_free_ids_when_theirs_are_taken() {
+    use gitvmf_core::diff::visual::visual_diff;
+
+    let old = fixture("brushes.vmf");
+    let mut new = old.clone();
+    // Remove solid 3 and reuse its side ids for a new brush.
+    let world = new.block_mut("world").unwrap();
+    world.items.retain(|item| {
+        !item
+            .as_block()
+            .is_some_and(|block| block.get("id") == Some("3"))
+    });
+    let mut replacement = find(&mut new.items, "solid", "6").unwrap().clone();
+    replacement.set("id", "40");
+    for (side, id) in replacement
+        .blocks_mut()
+        .filter(|block| block.is_named("side"))
+        .zip([7, 8, 9, 10, 11, 99])
+    {
+        side.set("id", id.to_string());
+    }
+    move_solid(&mut replacement, [512.0, 0.0, 0.0]);
+    new.block_mut("world").unwrap().push_block(replacement);
+
+    let diff = diff_maps(&old, &new);
+    let visual = visual_diff(&old, &new, &diff);
+    assert_eq!(visual.id_problems(), []);
+    assert_eq!(members(&visual, "gitvmf_removed"), ["solid 3"]);
+    // The old wedge keeps its free id but its side ids are taken.
+    let wedge = visual.solids().find(|solid| solid.id() == Ok(3)).unwrap();
+    let side_ids: Vec<u64> = wedge.sides().map(|side| side.id().unwrap()).collect();
+    assert_eq!(side_ids.len(), 5);
+    assert!(
+        side_ids.iter().all(|id| !(7..=11).contains(id)),
+        "{side_ids:?}"
+    );
 }

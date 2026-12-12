@@ -11,6 +11,7 @@
 
 mod objects;
 mod text;
+pub mod visual;
 
 use std::collections::HashMap;
 use std::fmt;
