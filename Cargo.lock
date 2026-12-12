@@ -134,6 +134,10 @@ name = "gitvmf-core"
 version = "0.1.0"
 
 [[package]]
+name = "gitvmf-gui"
+version = "0.1.0"
+
+[[package]]
 name = "gitvmf-vcs"
 version = "0.1.0"
 

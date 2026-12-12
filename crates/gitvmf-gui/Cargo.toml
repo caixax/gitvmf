@@ -1,0 +1,11 @@
+[package]
+name = "gitvmf-gui"
+description = "Desktop interface for gitvmf"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+
+[lints]
+workspace = true
