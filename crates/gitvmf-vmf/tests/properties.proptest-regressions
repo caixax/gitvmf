@@ -1,0 +1,8 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc 2dec537b1daa7de058c1138ad27e30da2396154c6409406890a44a88c6b5a5ca # shrinks to min = Vec3 { x: 0.0, y: 0.0, z: 0.0 }, size = Vec3 { x: 125.0, y: 11.0, z: 1.0 }
+cc f5b2f5da3395184bd5296b3121894ea5bba58ea27748f46d4a4d76b829b36b4d # shrinks to nodes = [Block(Token { text: "_", quoted: false }, [Pair(Token { text: "A", quoted: false }, Token { text: "_", quoted: false }), Pair(Token { text: "$", quoted: false }, Token { text: "0", quoted: false }), Pair(Token { text: "0", quoted: false }, Token { text: "$", quoted: false }), Pair(Token { text: "-", quoted: false }, Token { text: "0", quoted: false }), Pair(Token { text: "a", quoted: false }, Token { text: "0", quoted: false })]), Block(Token { text: "a", quoted: false }, [Pair(Token { text: "$", quoted: false }, Token { text: "a", quoted: false }), Pair(Token { text: "A", quoted: false }, Token { text: "A", quoted: false })]), Pair(Token { text: "$", quoted: false }, Token { text: "a", quoted: false })], pool = [""], ending = "// end"
