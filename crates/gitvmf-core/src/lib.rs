@@ -8,6 +8,7 @@
 pub mod config;
 pub mod detect;
 pub mod diff;
+pub mod filters;
 pub mod normalize;
 pub mod project;
 mod session;
