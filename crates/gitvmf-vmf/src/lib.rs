@@ -8,11 +8,13 @@
 pub mod encoding;
 mod error;
 mod lexer;
+pub mod math;
 mod parser;
 mod tree;
 mod writer;
 
 pub use encoding::Encoding;
 pub use error::{ParseError, ParseErrorKind, WriteError};
+pub use math::{Aabb, Plane, Vec3};
 pub use parser::MAX_DEPTH;
 pub use tree::{Block, Document, Item, KeyValue, Newline};
