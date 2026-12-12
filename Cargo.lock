@@ -391,6 +391,7 @@ dependencies = [
  "gitvmf-core",
  "serde",
  "serde_json",
+ "tempfile",
  "tracing",
  "tracing-subscriber",
 ]
