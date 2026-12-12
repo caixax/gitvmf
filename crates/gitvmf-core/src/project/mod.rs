@@ -1,5 +1,6 @@
 //! A gitvmf project: a folder with `gitvmf.toml` and its history.
 
+mod branches;
 pub mod files;
 mod history;
 mod init;
@@ -15,6 +16,7 @@ use thiserror::Error;
 use crate::config::{ConfigError, ConfigIssue, PROJECT_FILE, ProjectConfig, Severity};
 use crate::session::Session;
 
+pub use branches::{BranchInfo, SwitchReport, TagInfo};
 pub use history::{
     DIFF_FORMAT, FileDiff, MapComparison, MapCounts, SaveReport, VersionDiff, compare_map_bytes,
 };
@@ -93,6 +95,24 @@ pub enum ProjectError {
     MapUnchanged {
         /// The map.
         map: String,
+    },
+    /// The command needs a saved version and there is none.
+    #[error("nothing has been saved yet; save a first version with: gitvmf save")]
+    NothingSavedYet,
+    /// Switching branches with unsaved changes.
+    #[error(
+        "these files have unsaved changes: {}. Save them with gitvmf save before switching branches",
+        files.join(", ")
+    )]
+    UnsavedChanges {
+        /// The changed files.
+        files: Vec<String>,
+    },
+    /// Deleting the branch being worked on.
+    #[error("\"{name}\" is the branch you are working on; switch to another branch first")]
+    DeleteCurrentBranch {
+        /// The branch.
+        name: String,
     },
     /// Saving needs a name and email.
     #[error(

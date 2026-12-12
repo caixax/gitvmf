@@ -67,6 +67,23 @@ pub struct VersionDiff {
     pub files: Vec<FileDiff>,
 }
 
+impl FileDiff {
+    /// A short description of the change, such as `2 solids changed`,
+    /// `new map` or `deleted`.
+    pub fn describe(&self) -> String {
+        let map = self.category == FileCategory::Map;
+        match (&self.kind, &self.map) {
+            (ChangeKind::Added, _) if map => "new map".to_owned(),
+            (ChangeKind::Added, _) => "new".to_owned(),
+            (ChangeKind::Deleted, _) => "deleted".to_owned(),
+            (_, Some(diff)) if !diff.is_empty() => diff.summary().to_string(),
+            (ChangeKind::Renamed, _) => "renamed".to_owned(),
+            (ChangeKind::Conflicted, _) => "conflict".to_owned(),
+            _ => "changed".to_owned(),
+        }
+    }
+}
+
 impl VersionDiff {
     /// Whether nothing differs.
     pub fn is_empty(&self) -> bool {
@@ -301,13 +318,7 @@ impl Project {
             .filter(|file| file.category == FileCategory::Map)
             .collect();
         let name = |path: &str| path.rsplit('/').next().unwrap_or(path).to_owned();
-        let describe = |file: &FileDiff| match (&file.kind, &file.map) {
-            (ChangeKind::Added, _) => "new map".to_owned(),
-            (ChangeKind::Deleted, _) => "map deleted".to_owned(),
-            (_, Some(map)) if !map.is_empty() => map.summary().to_string(),
-            (ChangeKind::Renamed, _) => "renamed".to_owned(),
-            _ => "changed".to_owned(),
-        };
+        let describe = FileDiff::describe;
         let mut lines = Vec::new();
         match maps.as_slice() {
             [] => match diffs.as_slice() {

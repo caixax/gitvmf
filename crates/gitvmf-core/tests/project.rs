@@ -446,3 +446,74 @@ fn several_changed_maps_need_a_choice_for_the_visual_diff() {
         .unwrap();
     assert_eq!(saved.message, "Night sky");
 }
+
+#[test]
+fn branches_and_tags() {
+    let sandbox = Sandbox::new(IDENTITY);
+    let root = sandbox.path("cave");
+    let original = fixture_text("entities.vmf");
+    write(&root.join("mapsrc/cave.vmf"), &original);
+
+    sandbox.init("cave", Some("hl2mp")).unwrap();
+    let project = Project::open(&sandbox.session, &root).unwrap();
+
+    let branches = project.branches().unwrap();
+    assert_eq!(branches.len(), 1);
+    assert!(branches[0].current);
+    assert_eq!(branches[0].summary, "Start project cave");
+
+    let created = project.create_branch("lights", None).unwrap();
+    assert!(!created.current);
+    assert!(matches!(
+        project.create_branch("lights", None),
+        Err(ProjectError::Vcs(gitvmf_vcs::VcsError::BranchExists { .. }))
+    ));
+
+    // Unsaved changes block a switch; new files do not.
+    write(
+        &root.join("mapsrc/cave.vmf"),
+        &original.replace("\"speed\" \"100\"", "\"speed\" \"150\""),
+    );
+    write(&root.join("notes.txt"), "new file");
+    let error = project.switch_branch("lights").unwrap_err();
+    assert!(
+        matches!(&error, ProjectError::UnsavedChanges { files } if files == &["mapsrc/cave.vmf"])
+    );
+    assert!(error.to_string().contains("gitvmf save"));
+    project.save(&sandbox.session, Some("Faster door")).unwrap();
+
+    let report = project.switch_branch("lights").unwrap();
+    assert_eq!(report.branch, "lights");
+    assert_eq!(report.summary, "Start project cave");
+    assert!(!report.unchanged);
+    let on_disk = fs::read_to_string(root.join("mapsrc/cave.vmf")).unwrap();
+    assert!(on_disk.contains("\"speed\" \"100\""));
+    assert!(project.switch_branch("lights").unwrap().unchanged);
+
+    assert!(matches!(
+        project.delete_branch("lights", false),
+        Err(ProjectError::DeleteCurrentBranch { .. })
+    ));
+    project.switch_branch("main").unwrap();
+    project.delete_branch("lights", false).unwrap();
+    assert_eq!(project.branches().unwrap().len(), 1);
+
+    // Tags.
+    let tag = project
+        .create_tag(&sandbox.session, "v1.0", None, Some("First release"))
+        .unwrap();
+    assert_eq!(tag.message, "First release");
+    assert_eq!(tag.tagger, "Test Mapper");
+    let first = project
+        .create_tag(&sandbox.session, "start", Some("HEAD~1"), None)
+        .unwrap();
+    assert_eq!(first.message, "start");
+    let labels = project.labels().unwrap();
+    let head = project.log(Some(1), None).unwrap()[0]
+        .revision
+        .as_str()
+        .to_owned();
+    assert_eq!(labels[&head], ["main", "v1.0"]);
+    project.delete_tag("start").unwrap();
+    assert_eq!(project.tags().unwrap().len(), 1);
+}
