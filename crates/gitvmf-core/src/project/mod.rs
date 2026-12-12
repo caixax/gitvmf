@@ -1,6 +1,7 @@
 //! A gitvmf project: a folder with `gitvmf.toml` and its history.
 
 pub mod files;
+mod history;
 mod init;
 pub mod setup;
 mod status;
@@ -14,6 +15,9 @@ use thiserror::Error;
 use crate::config::{ConfigError, ConfigIssue, PROJECT_FILE, ProjectConfig, Severity};
 use crate::session::Session;
 
+pub use history::{
+    DIFF_FORMAT, FileDiff, MapComparison, MapCounts, SaveReport, VersionDiff, compare_map_bytes,
+};
 pub use init::{InitOptions, InitReport};
 pub use status::{Change, ChangeKind, FileCategory, ProjectStatus, StatusIssue};
 
@@ -69,6 +73,27 @@ pub enum ProjectError {
         /// Ids of the games found on this computer.
         detected: Vec<String>,
     },
+    /// Nothing differs from the last saved version.
+    #[error("{}", describe_nothing_to_save(*assets))]
+    NothingToSave {
+        /// Asset files that changed but stay on this computer.
+        assets: usize,
+    },
+    /// A visual diff was asked for but no map changed.
+    #[error("no map changed, so there is nothing to show in a visual diff")]
+    NoMapChanged,
+    /// A visual diff was asked for and several maps changed.
+    #[error("several maps changed: {}. Choose one with --map", maps.join(", "))]
+    ChooseMap {
+        /// The changed maps.
+        maps: Vec<String>,
+    },
+    /// A visual diff was asked for a map that did not change.
+    #[error("{map} did not change")]
+    MapUnchanged {
+        /// The map.
+        map: String,
+    },
     /// Saving needs a name and email.
     #[error(
         "gitvmf needs your name and email to record who saved each version. Set them with:\n  gitvmf config user set name \"Your Name\"\n  gitvmf config user set email you@example.com"
@@ -99,6 +124,14 @@ fn describe_issues(issues: &[ConfigIssue]) -> String {
         let _ = write!(text, "\n  {issue}");
     }
     text
+}
+
+fn describe_nothing_to_save(assets: usize) -> String {
+    match assets {
+        0 => "there are no changes to save".to_owned(),
+        1 => "there are no changes to save; 1 changed asset file stays on this computer (assets.mode is local)".to_owned(),
+        _ => format!("there are no changes to save; {assets} changed asset files stay on this computer (assets.mode is local)"),
+    }
 }
 
 fn describe_missing_game(detected: &[String]) -> String {

@@ -314,3 +314,135 @@ fn isolated_git_env(sandbox: &Sandbox) -> Vec<(OsString, OsString)> {
         (OsString::from("GIT_CONFIG_NOSYSTEM"), OsString::from("1")),
     ]
 }
+
+fn fixture_text(name: &str) -> String {
+    let path = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../tests/fixtures/vmf")
+        .join(name);
+    String::from_utf8(fs::read(path).unwrap()).unwrap()
+}
+
+#[test]
+fn save_log_show_and_compare() {
+    use gitvmf_core::diff::{Detail, render};
+
+    let sandbox = Sandbox::new(IDENTITY);
+    let root = sandbox.path("cave");
+    let original = fixture_text("entities.vmf");
+    write(&root.join("mapsrc/cave.vmf"), &original);
+    let first = sandbox.init("cave", Some("hl2mp")).unwrap();
+    let project = Project::open(&sandbox.session, &root).unwrap();
+
+    // Nothing to save right after init; assets stay local.
+    write(&root.join("materials/cave/rock.vtf"), "VTF");
+    let error = project.save(&sandbox.session, None).unwrap_err();
+    assert!(
+        matches!(error, ProjectError::NothingToSave { assets: 1 }),
+        "{error}"
+    );
+
+    // Change the door speed and save with an automatic message.
+    write(
+        &root.join("mapsrc/cave.vmf"),
+        &original.replace("\"speed\" \"100\"", "\"speed\" \"150\""),
+    );
+    let compared = project.compare(None, None).unwrap();
+    let map_file = compared
+        .files
+        .iter()
+        .find(|file| file.path == "mapsrc/cave.vmf")
+        .unwrap();
+    let lines: Vec<String> = render(map_file.map.as_ref().unwrap())
+        .iter()
+        .map(ToString::to_string)
+        .collect();
+    assert_eq!(
+        lines,
+        ["~ entity 6 func_door 'door_main': speed 100 -> 150"]
+    );
+
+    let saved = project.save(&sandbox.session, None).unwrap();
+    assert_eq!(saved.message, "cave.vmf: 1 entity changed");
+    assert_eq!(saved.files, ["mapsrc/cave.vmf"]);
+    assert_eq!(saved.assets_left_out, 1);
+
+    let log = project.log(None, None).unwrap();
+    assert_eq!(log.len(), 2);
+    assert_eq!(log[0].summary, "cave.vmf: 1 entity changed");
+    assert_eq!(log[1].revision.short(), first.revision);
+    assert_eq!(project.log(None, Some("mapsrc/cave.vmf")).unwrap().len(), 2);
+
+    let (commit, shown) = project.show("HEAD").unwrap();
+    assert_eq!(commit.summary, "cave.vmf: 1 entity changed");
+    assert_eq!(shown.from.as_deref(), Some(first.revision.as_str()));
+    assert_eq!(shown.files.len(), 1);
+    let map = shown.files[0].map.as_ref().unwrap();
+    assert!(matches!(
+        map.objects[0].details.as_slice(),
+        [Detail::KeyValue { key, .. }] if key == "speed"
+    ));
+
+    // The first version: everything is new.
+    let (_, initial) = project.show(&first.revision).unwrap();
+    assert_eq!(initial.from, None);
+    let added_map = initial
+        .files
+        .iter()
+        .find(|file| file.path == "mapsrc/cave.vmf")
+        .unwrap();
+    assert_eq!(added_map.counts.unwrap().entities, 8);
+
+    // Between two versions, and an explicit version against the disk.
+    let between = project
+        .compare(Some(&first.revision), Some("HEAD"))
+        .unwrap();
+    assert_eq!(between.files.len(), 1);
+    let disk = project.compare(Some("HEAD~1"), None).unwrap();
+    assert!(disk.files.iter().any(|file| file.path == "mapsrc/cave.vmf"));
+    assert!(
+        disk.files
+            .iter()
+            .any(|file| file.path == "materials/cave/rock.vtf")
+    );
+    assert!(project.compare(Some("nope"), None).is_err());
+
+    // A visual diff of the saved change.
+    let (path, visual) = project
+        .visual_diff(Some("HEAD~1"), Some("HEAD"), None)
+        .unwrap();
+    assert_eq!(path, "mapsrc/cave.vmf");
+    assert!(
+        visual
+            .all_visgroups()
+            .iter()
+            .any(|group| group.name() == Ok("gitvmf_modified"))
+    );
+    assert!(matches!(
+        project.visual_diff(None, None, None),
+        Err(ProjectError::NoMapChanged)
+    ));
+}
+
+#[test]
+fn several_changed_maps_need_a_choice_for_the_visual_diff() {
+    let sandbox = Sandbox::new(IDENTITY);
+    let root = sandbox.path("pack");
+    let brushes = fixture_text("brushes.vmf");
+    write(&root.join("a.vmf"), &brushes);
+    write(&root.join("b.vmf"), &brushes);
+    sandbox.init("pack", Some("tf")).unwrap();
+    let project = Project::open(&sandbox.session, &root).unwrap();
+    let changed = brushes.replace("sky_gitvmf_test", "sky_gitvmf_night");
+    write(&root.join("a.vmf"), &changed);
+    write(&root.join("b.vmf"), &changed);
+    assert!(matches!(
+        project.visual_diff(None, None, None),
+        Err(ProjectError::ChooseMap { maps }) if maps == ["a.vmf", "b.vmf"]
+    ));
+    let (path, _) = project.visual_diff(None, None, Some("B.vmf")).unwrap();
+    assert_eq!(path, "b.vmf");
+    let saved = project
+        .save(&sandbox.session, Some("  Night sky  "))
+        .unwrap();
+    assert_eq!(saved.message, "Night sky");
+}
