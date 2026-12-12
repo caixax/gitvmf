@@ -40,6 +40,12 @@ pub enum VcsError {
         /// The folder git refused.
         path: PathBuf,
     },
+    /// A version name or id that does not exist.
+    #[error("there is no version called \"{spec}\"")]
+    UnknownRevision {
+        /// The name or id as given.
+        spec: String,
+    },
     /// A save was requested but nothing changed.
     #[error("there are no changes to save")]
     NothingToCommit,

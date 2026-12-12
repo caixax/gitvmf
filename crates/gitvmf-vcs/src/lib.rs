@@ -53,6 +53,26 @@ impl fmt::Display for Revision {
     }
 }
 
+/// One saved version.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Commit {
+    /// Its id.
+    pub revision: Revision,
+    /// The versions it was made from: none for the first version, two
+    /// for a merge.
+    pub parents: Vec<Revision>,
+    /// Who saved it.
+    pub author: Identity,
+    /// When it was saved, in seconds since 1970 (UTC).
+    pub timestamp: i64,
+    /// When it was saved, as `YYYY-MM-DD HH:MM` in the author's time zone.
+    pub date: String,
+    /// The first line of the message.
+    pub summary: String,
+    /// The rest of the message.
+    pub body: String,
+}
+
 /// Operations on the history of one project.
 ///
 /// Paths are relative to [`Vcs::root`] and use `/` as separator.
@@ -71,4 +91,29 @@ pub trait Vcs {
 
     /// Saves the staged files as a new version.
     fn commit(&self, message: &str, author: &Identity) -> Result<Revision, VcsError>;
+
+    /// Finds a version by id, abbreviated id, branch, tag or relative name
+    /// such as `HEAD~1`.
+    fn resolve(&self, spec: &str) -> Result<Revision, VcsError>;
+
+    /// Saved versions, newest first, optionally only those touching `path`.
+    fn log(&self, limit: Option<usize>, path: Option<&str>) -> Result<Vec<Commit>, VcsError>;
+
+    /// Details of one version.
+    fn commit_info(&self, revision: &Revision) -> Result<Commit, VcsError>;
+
+    /// A file as stored in a version, `None` if it is not part of it.
+    fn read_file(&self, revision: &Revision, path: &str) -> Result<Option<Vec<u8>>, VcsError>;
+
+    /// Files changed by a version compared with the one before it (or with
+    /// nothing, for the first version).
+    fn changes_in(&self, revision: &Revision) -> Result<Vec<FileChange>, VcsError>;
+
+    /// Files that differ between two versions, or between a version and the
+    /// files on disk when `to` is `None`.
+    fn changes_between(
+        &self,
+        from: &Revision,
+        to: Option<&Revision>,
+    ) -> Result<Vec<FileChange>, VcsError>;
 }

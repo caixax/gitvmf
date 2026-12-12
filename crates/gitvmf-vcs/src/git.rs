@@ -6,8 +6,8 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
 
 use crate::error::VcsError;
-use crate::status::{RepoStatus, parse_porcelain_v2};
-use crate::{Identity, Revision, Vcs};
+use crate::status::{ChangeKind, FileChange, RepoStatus, parse_porcelain_v2};
+use crate::{Commit, Identity, Revision, Vcs};
 
 /// A git version such as 2.45.1.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -201,7 +201,50 @@ pub struct GitRepository {
     root: PathBuf,
 }
 
+/// `git log` format: fields separated by the unit separator, commits by NUL.
+const LOG_FORMAT: &str = "--format=%H%x1f%P%x1f%an%x1f%ae%x1f%at%x1f%ad%x1f%s%x1f%b";
+const LOG_DATE: &str = "--date=format:%Y-%m-%d %H:%M";
+
 impl GitRepository {
+    /// Settings of this repository whose names start with `prefix`, such
+    /// as `filter.gitvmf.`, from the repository's own config only.
+    pub fn local_config(&self, prefix: &str) -> Result<Vec<(String, String)>, VcsError> {
+        let pattern = format!("^{}", prefix.replace('.', "\\."));
+        let output = self
+            .git
+            .command(&self.root)
+            .args(["config", "--local", "-z", "--get-regexp", &pattern])
+            .output()?;
+        match output.status.code() {
+            Some(0) => Ok(String::from_utf8_lossy(&output.stdout)
+                .split('\0')
+                .filter(|entry| !entry.is_empty())
+                .map(|entry| match entry.split_once('\n') {
+                    Some((key, value)) => (key.to_owned(), value.to_owned()),
+                    None => (entry.to_owned(), String::new()),
+                })
+                .collect()),
+            Some(1) => Ok(Vec::new()),
+            _ => Err(failure("config", &self.root, &output)),
+        }
+    }
+
+    /// Sets a setting in the repository's own config.
+    pub fn set_local_config(&self, key: &str, value: &str) -> Result<(), VcsError> {
+        self.run("config", &["config", "--local", key, value])
+            .map(drop)
+    }
+
+    /// The folder holding the repository data (`.git` for a normal
+    /// checkout), shared by all worktrees.
+    pub fn data_dir(&self) -> Result<PathBuf, VcsError> {
+        let output = self.run(
+            "rev-parse",
+            &["rev-parse", "--path-format=absolute", "--git-common-dir"],
+        )?;
+        Ok(native_path(String::from_utf8_lossy(&output.stdout).trim()))
+    }
+
     fn run(&self, command: &str, args: &[&str]) -> Result<Output, VcsError> {
         let output = self.git.command(&self.root).args(args).output()?;
         if output.status.success() {
@@ -284,6 +327,136 @@ impl Vcs for GitRepository {
             message: "the new version cannot be found".into(),
         })
     }
+
+    fn resolve(&self, spec: &str) -> Result<Revision, VcsError> {
+        let output = self
+            .git
+            .command(&self.root)
+            .args(["rev-parse", "--verify", "--quiet", "--end-of-options"])
+            .arg(format!("{spec}^{{commit}}"))
+            .output()?;
+        if !output.status.success() {
+            return Err(VcsError::UnknownRevision {
+                spec: spec.to_owned(),
+            });
+        }
+        let id = String::from_utf8_lossy(&output.stdout).trim().to_owned();
+        Ok(Revision::new(id))
+    }
+
+    fn log(&self, limit: Option<usize>, path: Option<&str>) -> Result<Vec<Commit>, VcsError> {
+        if self.head()?.is_none() {
+            return Ok(Vec::new());
+        }
+        let mut args = vec![
+            "log".to_owned(),
+            "-z".to_owned(),
+            LOG_FORMAT.to_owned(),
+            LOG_DATE.to_owned(),
+        ];
+        if let Some(limit) = limit {
+            args.push(format!("--max-count={limit}"));
+        }
+        args.push("HEAD".to_owned());
+        if let Some(path) = path {
+            args.push("--".to_owned());
+            args.push(path.to_owned());
+        }
+        let args: Vec<&str> = args.iter().map(String::as_str).collect();
+        let output = self.run("log", &args)?;
+        Ok(parse_log(&output.stdout))
+    }
+
+    fn commit_info(&self, revision: &Revision) -> Result<Commit, VcsError> {
+        let output = self.run(
+            "log",
+            &[
+                "log",
+                "-z",
+                "--max-count=1",
+                LOG_FORMAT,
+                LOG_DATE,
+                revision.as_str(),
+            ],
+        )?;
+        parse_log(&output.stdout)
+            .into_iter()
+            .next()
+            .ok_or_else(|| VcsError::UnknownRevision {
+                spec: revision.to_string(),
+            })
+    }
+
+    fn read_file(&self, revision: &Revision, path: &str) -> Result<Option<Vec<u8>>, VcsError> {
+        let listed = self.run(
+            "ls-tree",
+            &[
+                "ls-tree",
+                "-z",
+                "--name-only",
+                revision.as_str(),
+                "--",
+                path,
+            ],
+        )?;
+        if listed.stdout.is_empty() {
+            return Ok(None);
+        }
+        let spec = format!("{}:{path}", revision.as_str());
+        let output = self.run("cat-file", &["cat-file", "blob", &spec])?;
+        Ok(Some(output.stdout))
+    }
+
+    fn changes_in(&self, revision: &Revision) -> Result<Vec<FileChange>, VcsError> {
+        let output = self.run(
+            "diff-tree",
+            &[
+                "diff-tree",
+                "--root",
+                "--no-commit-id",
+                "-r",
+                "-M",
+                "-z",
+                "--name-status",
+                "--no-ext-diff",
+                "--no-textconv",
+                revision.as_str(),
+            ],
+        )?;
+        Ok(parse_name_status(&output.stdout))
+    }
+
+    fn changes_between(
+        &self,
+        from: &Revision,
+        to: Option<&Revision>,
+    ) -> Result<Vec<FileChange>, VcsError> {
+        let mut args = vec![
+            "diff",
+            "-M",
+            "-z",
+            "--name-status",
+            "--no-ext-diff",
+            "--no-textconv",
+            from.as_str(),
+        ];
+        if let Some(to) = to {
+            args.push(to.as_str());
+        }
+        let output = self.run("diff", &args)?;
+        let mut changes = parse_name_status(&output.stdout);
+        if to.is_none() {
+            let untracked = self
+                .status()?
+                .changes
+                .into_iter()
+                .filter(|change| change.kind == ChangeKind::Added)
+                .filter(|change| !changes.iter().any(|known| known.path == change.path));
+            changes.extend(untracked.collect::<Vec<_>>());
+            changes.sort_by(|a, b| a.path.cmp(&b.path));
+        }
+        Ok(changes)
+    }
 }
 
 /// Turns a failed git process into an error, recognizing the failures that
@@ -310,6 +483,63 @@ fn failure(command: &str, dir: &Path, output: &Output) -> VcsError {
         command: command.to_owned(),
         message: message.to_owned(),
     }
+}
+
+/// Parses `git log -z` output in [`LOG_FORMAT`].
+fn parse_log(output: &[u8]) -> Vec<Commit> {
+    String::from_utf8_lossy(output)
+        .split('\0')
+        .filter(|record| !record.trim().is_empty())
+        .filter_map(|record| {
+            let fields: Vec<&str> = record.trim_start_matches('\n').splitn(8, '\x1f').collect();
+            let [id, parents, name, email, time, date, summary, body] = fields[..] else {
+                return None;
+            };
+            Some(Commit {
+                revision: Revision::new(id),
+                parents: parents.split_whitespace().map(Revision::new).collect(),
+                author: Identity {
+                    name: name.to_owned(),
+                    email: email.to_owned(),
+                },
+                timestamp: time.parse().unwrap_or(0),
+                date: date.to_owned(),
+                summary: summary.to_owned(),
+                body: body.trim_end().to_owned(),
+            })
+        })
+        .collect()
+}
+
+/// Parses `--name-status -z` output.
+fn parse_name_status(output: &[u8]) -> Vec<FileChange> {
+    let text = String::from_utf8_lossy(output);
+    let mut fields = text.split('\0').filter(|field| !field.is_empty());
+    let mut changes = Vec::new();
+    while let Some(status) = fields.next() {
+        let Some(first) = fields.next() else { break };
+        let (kind, path, from) = match status.as_bytes().first() {
+            Some(b'A') => (ChangeKind::Added, first, None),
+            Some(b'D') => (ChangeKind::Deleted, first, None),
+            Some(b'U') => (ChangeKind::Conflicted, first, None),
+            Some(b'R') => match fields.next() {
+                Some(new) => (ChangeKind::Renamed, new, Some(first.to_owned())),
+                None => break,
+            },
+            Some(b'C') => match fields.next() {
+                Some(new) => (ChangeKind::Added, new, None),
+                None => break,
+            },
+            _ => (ChangeKind::Modified, first, None),
+        };
+        changes.push(FileChange {
+            path: path.to_owned(),
+            kind,
+            from,
+        });
+    }
+    changes.sort_by(|a, b| a.path.cmp(&b.path));
+    changes
 }
 
 /// Git prints paths with `/`; use the platform separator.

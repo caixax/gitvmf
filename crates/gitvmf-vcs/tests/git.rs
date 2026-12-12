@@ -168,3 +168,128 @@ fn git_version_is_known() {
     let sandbox = Sandbox::new();
     assert!(sandbox.git.version() >= gitvmf_vcs::GitVersion::MINIMUM);
 }
+
+#[test]
+fn history_can_be_read() {
+    let sandbox = Sandbox::new();
+    let project = sandbox.project();
+    let repo = sandbox.git.init(&project).unwrap();
+    assert!(repo.log(None, None).unwrap().is_empty());
+
+    fs::write(project.join("a.vmf"), "one").unwrap();
+    fs::write(project.join("notes.txt"), "keep").unwrap();
+    repo.stage(&["a.vmf".into(), "notes.txt".into()]).unwrap();
+    let first = repo.commit("First version", &author()).unwrap();
+
+    fs::write(project.join("a.vmf"), "two").unwrap();
+    fs::write(project.join("b.vmf"), "new").unwrap();
+    repo.stage(&["a.vmf".into(), "b.vmf".into()]).unwrap();
+    let second = repo
+        .commit("Second version\n\nWith a longer explanation.", &author())
+        .unwrap();
+
+    let log = repo.log(None, None).unwrap();
+    assert_eq!(log.len(), 2);
+    assert_eq!(log[0].revision, second);
+    assert_eq!(log[0].summary, "Second version");
+    assert_eq!(log[0].body, "With a longer explanation.");
+    assert_eq!(log[0].parents, std::slice::from_ref(&first));
+    assert_eq!(log[0].author, author());
+    assert_eq!(log[0].date.len(), "2026-01-01 00:00".len());
+    assert!(log[1].parents.is_empty());
+    assert_eq!(repo.log(Some(1), None).unwrap().len(), 1);
+    assert_eq!(repo.log(None, Some("b.vmf")).unwrap().len(), 1);
+    assert_eq!(repo.commit_info(&first).unwrap().summary, "First version");
+
+    assert_eq!(repo.resolve("HEAD~1").unwrap(), first);
+    assert_eq!(repo.resolve(first.short()).unwrap(), first);
+    assert_eq!(repo.resolve("main").unwrap(), second);
+    assert!(matches!(
+        repo.resolve("nope"),
+        Err(VcsError::UnknownRevision { .. })
+    ));
+
+    assert_eq!(repo.read_file(&first, "a.vmf").unwrap().unwrap(), b"one");
+    assert_eq!(repo.read_file(&second, "a.vmf").unwrap().unwrap(), b"two");
+    assert_eq!(repo.read_file(&first, "b.vmf").unwrap(), None);
+
+    let kinds = |changes: Vec<gitvmf_vcs::FileChange>| -> Vec<(String, ChangeKind)> {
+        changes
+            .into_iter()
+            .map(|change| (change.path, change.kind))
+            .collect()
+    };
+    assert_eq!(
+        kinds(repo.changes_in(&first).unwrap()),
+        [
+            ("a.vmf".to_owned(), ChangeKind::Added),
+            ("notes.txt".to_owned(), ChangeKind::Added)
+        ]
+    );
+    assert_eq!(
+        kinds(repo.changes_in(&second).unwrap()),
+        [
+            ("a.vmf".to_owned(), ChangeKind::Modified),
+            ("b.vmf".to_owned(), ChangeKind::Added)
+        ]
+    );
+    assert_eq!(
+        kinds(repo.changes_between(&first, Some(&second)).unwrap()),
+        kinds(repo.changes_in(&second).unwrap())
+    );
+
+    fs::remove_file(project.join("notes.txt")).unwrap();
+    fs::write(project.join("c.vmf"), "untracked").unwrap();
+    assert_eq!(
+        kinds(repo.changes_between(&second, None).unwrap()),
+        [
+            ("c.vmf".to_owned(), ChangeKind::Added),
+            ("notes.txt".to_owned(), ChangeKind::Deleted)
+        ]
+    );
+}
+
+#[test]
+fn renames_are_detected_between_versions() {
+    let sandbox = Sandbox::new();
+    let project = sandbox.project();
+    let repo = sandbox.git.init(&project).unwrap();
+    fs::write(
+        project.join("old.vmf"),
+        "world\n{\n\t\"id\" \"1\"\n}\n".repeat(20),
+    )
+    .unwrap();
+    repo.stage(&["old.vmf".into()]).unwrap();
+    repo.commit("First", &author()).unwrap();
+    fs::rename(project.join("old.vmf"), project.join("new.vmf")).unwrap();
+    repo.stage(&["old.vmf".into(), "new.vmf".into()]).unwrap();
+    let second = repo.commit("Renamed", &author()).unwrap();
+    let changes = repo.changes_in(&second).unwrap();
+    assert_eq!(changes.len(), 1);
+    assert_eq!(changes[0].kind, ChangeKind::Renamed);
+    assert_eq!(changes[0].path, "new.vmf");
+    assert_eq!(changes[0].from.as_deref(), Some("old.vmf"));
+}
+
+#[test]
+fn local_settings_can_be_read_and_written() {
+    let sandbox = Sandbox::new();
+    let repo = sandbox.git.init(&sandbox.project()).unwrap();
+    assert!(repo.local_config("filter.gitvmf.").unwrap().is_empty());
+    repo.set_local_config(
+        "filter.gitvmf.clean",
+        "'C:/tools/gitvmf.exe' filter clean -- %f",
+    )
+    .unwrap();
+    repo.set_local_config("diff.gitvmf.command", "x").unwrap();
+    assert_eq!(
+        repo.local_config("filter.gitvmf.").unwrap(),
+        [(
+            "filter.gitvmf.clean".to_owned(),
+            "'C:/tools/gitvmf.exe' filter clean -- %f".to_owned()
+        )]
+    );
+    let data = repo.data_dir().unwrap();
+    assert!(data.ends_with(".git"), "{}", data.display());
+    assert!(data.is_dir());
+}
