@@ -1,0 +1,11 @@
+[package]
+name = "gitvmf-core"
+description = "Project model, normalization, diff, merge, assets, compile and snapshots for gitvmf"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+
+[lints]
+workspace = true
