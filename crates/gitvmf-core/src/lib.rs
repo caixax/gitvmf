@@ -6,3 +6,4 @@
 //! frontends stay thin layers over this crate.
 
 pub mod config;
+pub mod detect;

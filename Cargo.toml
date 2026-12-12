@@ -8,6 +8,10 @@ edition = "2024"
 publish = false
 
 [workspace.dependencies]
+# Internal crates
+gitvmf-vmf = { path = "crates/gitvmf-vmf" }
+
+# External crates
 anyhow = "1.0"
 clap = { version = "4.6", features = ["derive"] }
 criterion = { version = "0.8", default-features = false, features = ["cargo_bench_support"] }
@@ -20,6 +24,7 @@ toml = "1.2"
 toml_edit = "0.25"
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+windows-registry = "0.101"
 
 [workspace.lints.rust]
 # Unsafe code needs a local `#[allow(unsafe_code)]` with a comment explaining why.
