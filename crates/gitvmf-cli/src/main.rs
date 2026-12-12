@@ -2,7 +2,9 @@
 
 mod config;
 mod filter;
+mod history;
 mod init;
+mod output;
 mod status;
 
 use std::path::PathBuf;
@@ -36,6 +38,16 @@ enum Command {
     Init(init::InitArgs),
     /// Show what changed since the last saved version.
     Status(status::StatusArgs),
+    /// Save the changed files as a new version.
+    #[command(visible_alias = "commit")]
+    Save(history::SaveArgs),
+    /// List the saved versions.
+    Log(history::LogArgs),
+    /// Show a saved version and what it changed.
+    Show(history::ShowArgs),
+    /// Show what changed, object by object, between versions or since the
+    /// last save.
+    Diff(history::DiffArgs),
     /// Show or change user and project settings.
     Config(config::ConfigArgs),
     /// Commands git runs for gitvmf projects.
@@ -70,6 +82,10 @@ fn run(cli: Cli) -> Result<()> {
     match cli.command {
         Command::Init(args) => init::run(&session, &dir, args),
         Command::Status(args) => status::run(&session, &dir, args),
+        Command::Save(args) => history::save(&session, &dir, args),
+        Command::Log(args) => history::log(&session, &dir, args),
+        Command::Show(args) => history::show(&session, &dir, args),
+        Command::Diff(args) => history::diff(&session, &dir, args),
         Command::Filter(args) => filter::run(&session, &dir, args),
         Command::Config(args) => config::run(&session, &dir, args),
     }

@@ -13,6 +13,6 @@ pub mod normalize;
 pub mod project;
 mod session;
 
-pub use gitvmf_vcs::{Identity, Revision, VcsError};
+pub use gitvmf_vcs::{Commit, Identity, Revision, VcsError};
 pub use project::{Project, ProjectError};
 pub use session::Session;

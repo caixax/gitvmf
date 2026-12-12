@@ -10,6 +10,8 @@ name = "gitvmf"
 path = "src/main.rs"
 
 [dependencies]
+anstream.workspace = true
+anstyle.workspace = true
 anyhow.workspace = true
 clap.workspace = true
 gitvmf-core.workspace = true

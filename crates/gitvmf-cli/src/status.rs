@@ -17,6 +17,7 @@ pub struct StatusArgs {
 
 pub fn run(session: &Session, dir: &Path, args: StatusArgs) -> Result<()> {
     let project = Project::open(session, dir)?;
+    crate::output::print_notices(project.notices());
     let status = project.status(session)?;
     if args.json {
         return crate::print_json(&status);
