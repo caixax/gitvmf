@@ -114,9 +114,10 @@ fn help_lists_the_commands() {
     let output = env.gitvmf(&["--help"]);
     assert_success(&output);
     let help = stdout(&output);
-    for command in ["init", "status", "config"] {
+    for command in ["init", "status", "save", "log", "show", "diff", "config"] {
         assert!(help.contains(command), "{help}");
     }
+    assert!(!help.contains("filter"), "{help}");
 }
 
 #[test]
@@ -344,4 +345,175 @@ fn project_settings_can_be_read_and_changed() {
     assert_eq!(json["changes"][0]["path"], "gitvmf.toml");
     assert_eq!(json["changes"][0]["category"], "project");
     assert_eq!(json["title"], "deep cave");
+}
+
+fn fixture(name: &str) -> String {
+    let path = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../tests/fixtures/vmf")
+        .join(name);
+    String::from_utf8(fs::read(path).unwrap()).unwrap()
+}
+
+/// A project with the entities fixture saved as its first version.
+fn project_with_map(env: &TestEnv) -> PathBuf {
+    write(&env.path("cave/mapsrc/cave.vmf"), &fixture("entities.vmf"));
+    assert_success(&env.gitvmf(&["-C", "cave", "init", "--game", "hl2mp"]));
+    env.path("cave/mapsrc/cave.vmf")
+}
+
+/// What Hammer changes when a map is opened and saved without edits.
+fn resave(map: &Path) {
+    let text = fs::read_to_string(map)
+        .unwrap()
+        .replace("\"mapversion\" \"12\"", "\"mapversion\" \"13\"")
+        .replace("\"editorbuild\" \"9540\"", "\"editorbuild\" \"9600\"")
+        .replace("[-512 -384 256]", "[96 -2048 512.5]")
+        .replace("\"nGridSpacing\" \"16\"", "\"nGridSpacing\" \"128\"");
+    fs::write(map, text).unwrap();
+}
+
+#[test]
+fn saving_an_unchanged_map_again_is_not_a_change() {
+    let env = TestEnv::with_identity();
+    let map = project_with_map(&env);
+    let stored = env.git(&["-C", "cave", "show", "HEAD:mapsrc/cave.vmf"]);
+    assert!(!stored.contains("cameras") && !stored.contains("viewsettings"));
+    assert!(!stored.contains("mapversion"));
+
+    resave(&map);
+    let output = env.gitvmf(&["-C", "cave", "status"]);
+    assert_success(&output);
+    assert!(
+        stdout(&output).contains("Everything is saved."),
+        "{}",
+        stdout(&output)
+    );
+    let output = env.gitvmf(&["-C", "cave", "diff"]);
+    assert_eq!(stdout(&output).trim(), "No differences.");
+    let output = env.gitvmf(&["-C", "cave", "save"]);
+    assert_eq!(output.status.code(), Some(1));
+    assert!(stderr(&output).contains("there are no changes to save"));
+    // Plain git agrees.
+    assert_eq!(env.git(&["-C", "cave", "status", "--porcelain"]), "");
+}
+
+#[test]
+fn writing_a_map_to_disk_brings_back_its_editor_state() {
+    let env = TestEnv::with_identity();
+    let map = project_with_map(&env);
+    resave(&map);
+    assert_success(&env.gitvmf(&["-C", "cave", "status"]));
+    let before = fs::read(&map).unwrap();
+    fs::remove_file(&map).unwrap();
+    env.git(&["-C", "cave", "checkout", "--", "mapsrc/cave.vmf"]);
+    assert!(
+        fs::read(&map).unwrap() == before,
+        "the map changed on checkout"
+    );
+}
+
+#[test]
+fn edits_are_described_saved_and_shown() {
+    let env = TestEnv::with_identity();
+    let map = project_with_map(&env);
+    resave(&map);
+    let edited = fs::read_to_string(&map)
+        .unwrap()
+        .replace("\"speed\" \"100\"", "\"speed\" \"150\"")
+        .replace("\"origin\" \"0 0 192\"", "\"origin\" \"-32 0 192\"");
+    fs::write(&map, edited).unwrap();
+
+    let output = env.gitvmf(&["-C", "cave", "status"]);
+    assert!(stdout(&output).contains("modified  mapsrc/cave.vmf"));
+
+    let output = env.gitvmf(&["-C", "cave", "diff"]);
+    assert_success(&output);
+    let expected = "\
+mapsrc/cave.vmf (changed)
+  ~ entity 3 light: moved -32 X
+  ~ entity 6 func_door 'door_main': speed 100 -> 150
+";
+    assert_eq!(stdout(&output), expected);
+
+    let output = env.gitvmf(&["-C", "cave", "diff", "--json"]);
+    let json: serde_json::Value = serde_json::from_str(&stdout(&output)).unwrap();
+    assert_eq!(json["format"], 1);
+    assert_eq!(json["to"], serde_json::Value::Null);
+    let objects = &json["files"][0]["map"]["objects"];
+    assert_eq!(objects[1]["classname"], "func_door");
+    assert_eq!(objects[1]["details"][0]["type"], "key_value");
+    assert_eq!(objects[1]["details"][0]["new"], "150");
+
+    let output = env.gitvmf(&["-C", "cave", "save"]);
+    assert_success(&output);
+    assert!(
+        stdout(&output).starts_with("Saved version ")
+            && stdout(&output).contains(": cave.vmf: 2 entities changed"),
+        "{}",
+        stdout(&output)
+    );
+
+    let output = env.gitvmf(&["-C", "cave", "log"]);
+    let log = stdout(&output);
+    let lines: Vec<&str> = log.lines().collect();
+    assert_eq!(lines.len(), 2, "{log}");
+    assert!(
+        lines[0].ends_with("Test Mapper  cave.vmf: 2 entities changed"),
+        "{log}"
+    );
+    assert!(
+        lines[1].ends_with("Test Mapper  Start project cave"),
+        "{log}"
+    );
+
+    let output = env.gitvmf(&["-C", "cave", "show"]);
+    let shown = stdout(&output);
+    assert!(
+        shown.contains("Author: Test Mapper <mapper@example.com>"),
+        "{shown}"
+    );
+    assert!(
+        shown.contains("  ~ entity 6 func_door 'door_main': speed 100 -> 150"),
+        "{shown}"
+    );
+
+    let output = env.gitvmf(&["-C", "cave", "diff", "HEAD~1", "HEAD"]);
+    assert!(stdout(&output).contains("speed 100 -> 150"));
+    let output = env.gitvmf(&["-C", "cave", "log", "--json", "-n", "1"]);
+    let json: serde_json::Value = serde_json::from_str(&stdout(&output)).unwrap();
+    assert_eq!(json.as_array().unwrap().len(), 1);
+    assert_eq!(json[0]["author"], "Test Mapper");
+
+    // Plain git diff uses the gitvmf driver.
+    let edited = fs::read_to_string(&map)
+        .unwrap()
+        .replace("\"wait\" \"3\"", "\"wait\" \"5\"");
+    fs::write(&map, edited).unwrap();
+    let diff = env.git(&["-C", "cave", "diff"]);
+    assert!(diff.contains("gitvmf: mapsrc/cave.vmf"), "{diff}");
+    assert!(
+        diff.contains("~ entity 4 func_button 'button_alarm': wait 3 -> 5"),
+        "{diff}"
+    );
+}
+
+#[test]
+fn visual_diff_map_is_written() {
+    let env = TestEnv::with_identity();
+    let map = project_with_map(&env);
+    let edited = fs::read_to_string(&map)
+        .unwrap()
+        .replace("\"speed\" \"100\"", "\"speed\" \"150\"");
+    fs::write(&map, edited).unwrap();
+    let output = env.gitvmf(&["-C", "cave", "diff", "--vmf", "review.vmf"]);
+    assert_success(&output);
+    assert!(stdout(&output).contains("Wrote the visual diff of mapsrc/cave.vmf"));
+    let visual = fs::read_to_string(env.path("cave/review.vmf")).unwrap();
+    for name in ["gitvmf_added", "gitvmf_modified", "gitvmf_removed"] {
+        assert!(visual.contains(name), "{name}");
+    }
+
+    let output = env.gitvmf(&["-C", "cave", "diff", "HEAD", "HEAD", "--vmf", "x.vmf"]);
+    assert_eq!(output.status.code(), Some(1));
+    assert!(stderr(&output).contains("no map changed"));
 }
