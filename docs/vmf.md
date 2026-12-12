@@ -110,3 +110,13 @@ Measured with `cargo bench -p gitvmf-vmf` on a generated map of about 40 MB (240
 - KeyValues escape sequences and conditionals such as `[$WIN32]` are not supported; VMF files do not use them.
 - A value containing `"` cannot be written (`WriteError::QuoteInText`).
 - Windows-1252 is assumed for files that are not UTF-8.
+
+## Checking real maps
+
+Real maps cannot be committed, but they can be checked locally. Point `GITVMF_REAL_MAPS` at a folder of `.vmf` files (searched recursively) and run the ignored test:
+
+```sh
+GITVMF_REAL_MAPS=/path/to/maps cargo test --release -p gitvmf-vmf --test real_maps -- --ignored --nocapture
+```
+
+On Windows PowerShell, set the variable with `$env:GITVMF_REAL_MAPS = "C:\path\to\maps"` first. The test fails if a map does not round-trip byte for byte and prints, per map, whether its layout is exactly Hammer style, id problems and brushes without geometry.
