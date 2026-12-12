@@ -1,6 +1,7 @@
 //! The `gitvmf` command line tool.
 
 mod config;
+mod filter;
 mod init;
 mod status;
 
@@ -10,6 +11,7 @@ use std::process::ExitCode;
 use anyhow::{Context, Result};
 use clap::{Parser, Subcommand};
 use gitvmf_core::Session;
+use gitvmf_core::project::setup::driver_program;
 use tracing_subscriber::EnvFilter;
 
 /// Version control for Source engine map projects made with Hammer.
@@ -36,6 +38,9 @@ enum Command {
     Status(status::StatusArgs),
     /// Show or change user and project settings.
     Config(config::ConfigArgs),
+    /// Commands git runs for gitvmf projects.
+    #[command(hide = true)]
+    Filter(filter::FilterArgs),
 }
 
 fn main() -> ExitCode {
@@ -58,10 +63,14 @@ fn run(cli: Cli) -> Result<()> {
             .with_context(|| format!("cannot use the folder {}", dir.display()))?,
         None => cwd,
     };
-    let session = Session::load()?;
+    let mut session = Session::load()?;
+    if let Ok(executable) = std::env::current_exe() {
+        session = session.with_driver_program(driver_program(&executable));
+    }
     match cli.command {
         Command::Init(args) => init::run(&session, &dir, args),
         Command::Status(args) => status::run(&session, &dir, args),
+        Command::Filter(args) => filter::run(&session, &dir, args),
         Command::Config(args) => config::run(&session, &dir, args),
     }
 }
