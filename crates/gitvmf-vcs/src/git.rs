@@ -1,5 +1,6 @@
 //! A backend that drives the system `git` executable.
 
+use std::collections::HashMap;
 use std::ffi::OsString;
 use std::fmt;
 use std::path::{Path, PathBuf};
@@ -245,6 +246,53 @@ impl GitRepository {
         Ok(native_path(String::from_utf8_lossy(&output.stdout).trim()))
     }
 
+    /// Of the given files, those whose content, as git would store it
+    /// (through the filters), is the same as what is staged.
+    fn unchanged_files(&self, paths: &[String]) -> Result<Vec<String>, VcsError> {
+        let paths: Vec<&String> = paths.iter().filter(|path| !path.contains('\n')).collect();
+        if paths.is_empty() {
+            return Ok(Vec::new());
+        }
+        let mut child = self
+            .git
+            .command(&self.root)
+            .args(["hash-object", "--stdin-paths"])
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()?;
+        if let Some(mut stdin) = child.stdin.take() {
+            use std::io::Write as _;
+            let list: String = paths.iter().map(|path| format!("{path}\n")).collect();
+            stdin.write_all(list.as_bytes())?;
+        }
+        let output = child.wait_with_output()?;
+        if !output.status.success() {
+            return Err(failure("hash-object", &self.root, &output));
+        }
+        let on_disk = String::from_utf8_lossy(&output.stdout).into_owned();
+        let on_disk: Vec<&str> = on_disk.lines().collect();
+
+        let mut args = vec!["ls-files", "-s", "-z", "--"];
+        args.extend(paths.iter().map(|path| path.as_str()));
+        let listed = self.run("ls-files", &args)?;
+        let listed = String::from_utf8_lossy(&listed.stdout).into_owned();
+        let staged: HashMap<&str, &str> = listed
+            .split('\0')
+            .filter_map(|entry| {
+                let (meta, path) = entry.split_once('\t')?;
+                Some((path, meta.split(' ').nth(1)?))
+            })
+            .collect();
+
+        Ok(paths
+            .iter()
+            .zip(on_disk)
+            .filter(|(path, hash)| staged.get(path.as_str()) == Some(hash))
+            .map(|(path, _)| (*path).clone())
+            .collect())
+    }
+
     fn run(&self, command: &str, args: &[&str]) -> Result<Output, VcsError> {
         let output = self.git.command(&self.root).args(args).output()?;
         if output.status.success() {
@@ -276,7 +324,20 @@ impl Vcs for GitRepository {
         if !output.status.success() {
             return Err(failure("status", &self.root, &output));
         }
-        Ok(parse_porcelain_v2(&output.stdout))
+        let (mut status, modified_on_disk) = parse_porcelain_v2(&output.stdout);
+        let unchanged = self.unchanged_files(&modified_on_disk)?;
+        if !unchanged.is_empty() {
+            status
+                .changes
+                .retain(|change| !unchanged.contains(&change.path));
+            // Store the current size and dates so git agrees from now on
+            // (and does not block switching branches). The stored content
+            // is the same, so nothing changes in the history.
+            if let Err(error) = self.stage(&unchanged) {
+                tracing::debug!(%error, "cannot refresh what git knows about unchanged files");
+            }
+        }
+        Ok(status)
     }
 
     fn head(&self) -> Result<Option<Revision>, VcsError> {

@@ -293,3 +293,37 @@ fn local_settings_can_be_read_and_written() {
     assert!(data.ends_with(".git"), "{}", data.display());
     assert!(data.is_dir());
 }
+
+#[test]
+fn files_whose_stored_form_did_not_change_are_not_reported() {
+    // A clean filter that drops every X: adding X changes the file size
+    // but not what git stores, like Hammer saving editor state.
+    let sandbox = Sandbox::with_global_config("[filter \"dropx\"]\n\tclean = tr -d X\n");
+    let project = sandbox.project();
+    let repo = sandbox.git.init(&project).unwrap();
+    fs::write(project.join(".gitattributes"), "*.txt filter=dropx\n").unwrap();
+    fs::write(project.join("map.txt"), "abc\n").unwrap();
+    repo.stage(&[".gitattributes".into(), "map.txt".into()])
+        .unwrap();
+    repo.commit("First", &author()).unwrap();
+
+    fs::write(project.join("map.txt"), "aXbXXc\n").unwrap();
+    assert!(repo.status().unwrap().changes.is_empty());
+    // Git itself agrees afterwards.
+    let output = std::process::Command::new("git")
+        .args(["status", "--porcelain"])
+        .current_dir(&project)
+        .env(
+            "GIT_CONFIG_GLOBAL",
+            sandbox.dir.path().join("global.gitconfig"),
+        )
+        .env("GIT_CONFIG_NOSYSTEM", "1")
+        .output()
+        .unwrap();
+    assert_eq!(String::from_utf8_lossy(&output.stdout), "");
+
+    fs::write(project.join("map.txt"), "aXbd\n").unwrap();
+    let changes = repo.status().unwrap().changes;
+    assert_eq!(changes.len(), 1);
+    assert_eq!(changes[0].kind, ChangeKind::Modified);
+}

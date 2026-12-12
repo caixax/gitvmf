@@ -44,9 +44,14 @@ pub struct RepoStatus {
 ///
 /// Staged and unstaged changes are merged: gitvmf only cares how a file
 /// differs from the last saved version.
-pub(crate) fn parse_porcelain_v2(output: &[u8]) -> RepoStatus {
+///
+/// Also returns the files only modified on disk (nothing staged). Git may
+/// report those as modified when only their size changed, without looking
+/// at what its filters would store, so they need checking.
+pub(crate) fn parse_porcelain_v2(output: &[u8]) -> (RepoStatus, Vec<String>) {
     let text = String::from_utf8_lossy(output);
     let mut status = RepoStatus::default();
+    let mut modified_on_disk = Vec::new();
     let mut records = text.split('\0');
     while let Some(record) = records.next() {
         if let Some(header) = record.strip_prefix("# ") {
@@ -69,6 +74,9 @@ pub(crate) fn parse_porcelain_v2(output: &[u8]) -> RepoStatus {
             }),
             Some(b'1') => {
                 let fields: Vec<&str> = record.splitn(9, ' ').collect();
+                if let (Some(&".M"), Some(path)) = (fields.get(1), fields.get(8)) {
+                    modified_on_disk.push((*path).to_owned());
+                }
                 ordinary_change(&fields)
             }
             Some(b'2') => {
@@ -93,7 +101,7 @@ pub(crate) fn parse_porcelain_v2(output: &[u8]) -> RepoStatus {
         status.changes.extend(change);
     }
     status.changes.sort_by(|a, b| a.path.cmp(&b.path));
-    status
+    (status, modified_on_disk)
 }
 
 /// Interprets a `1 XY ...` record. Returns `None` for a file that was added
@@ -141,7 +149,8 @@ mod tests {
             "u UU N... 100644 100644 100644 100644 a b c conflict.vmf\0",
             "? materials/new texture.vtf\0",
         );
-        let status = parse_porcelain_v2(output.as_bytes());
+        let (status, modified_on_disk) = parse_porcelain_v2(output.as_bytes());
+        assert_eq!(modified_on_disk, ["mapsrc/a map.vmf"]);
         assert_eq!(status.branch.as_deref(), Some("main"));
         assert_eq!(status.head.as_ref().map(Revision::short), Some("1234567"));
         assert_eq!(
@@ -165,7 +174,7 @@ mod tests {
     #[test]
     fn new_repository_has_no_head() {
         let output = "# branch.oid (initial)\0# branch.head main\0? a.vmf\0";
-        let status = parse_porcelain_v2(output.as_bytes());
+        let (status, _) = parse_porcelain_v2(output.as_bytes());
         assert_eq!(status.head, None);
         assert_eq!(status.branch.as_deref(), Some("main"));
         assert_eq!(status.changes.len(), 1);
@@ -174,6 +183,6 @@ mod tests {
     #[test]
     fn detached_head_has_no_branch() {
         let output = "# branch.oid abc\0# branch.head (detached)\0";
-        assert_eq!(parse_porcelain_v2(output.as_bytes()).branch, None);
+        assert_eq!(parse_porcelain_v2(output.as_bytes()).0.branch, None);
     }
 }
