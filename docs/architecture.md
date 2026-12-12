@@ -30,7 +30,10 @@ gitvmf-gui ---'                  '--> gitvmf-vcs
 | ----------- | -------------- |
 | `config`    | `gitvmf.toml` and `user.toml`: parsing, validation, comment-preserving edits |
 | `detect`    | Steam, libraries, installed games, Hammer and compilers, with user overrides |
-| `project`   | Creating and opening projects, status, the managed `.gitignore` and `.gitattributes` blocks |
+| `normalize` | The stored form of maps: editor state removed, remembered per computer, put back on checkout |
+| `diff`      | Object by object differences between two maps, their text and JSON forms, visual diff maps |
+| `filters`   | What the git clean and smudge filters and the diff driver do |
+| `project`   | Creating and opening projects, status, save, log, show and compare, the git driver setup and the managed `.gitignore` and `.gitattributes` blocks |
 | `Session`   | Per-run context: user settings, git and detection, each looked up on first use |
 
 The history is reached through the `Vcs` trait of `gitvmf-vcs`. Its git backend runs the system `git` with English messages and no prompts, and turns common failures into messages for mappers. Tests give it an empty global git config so the machine settings never leak in.

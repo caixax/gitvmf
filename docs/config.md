@@ -35,6 +35,9 @@ mode = "local"
 ignore_stock = true
 # lfs_url = "https://forgejo.example.com/user/kz_cave.git/info/lfs"
 
+[normalize]
+cordons = "local"
+
 [compile.final]
 vbsp = "-low"
 vvis = "-final"
@@ -62,6 +65,14 @@ vrad = "-fast"
 | `mode`         | text    | `"local"` | Where custom assets (materials, models, sounds) are stored. `local`: they stay on each computer and only their list (`gitvmf.lock`) is saved. `lfs`: they are saved with Git LFS. `store`: an external content store, not available yet (an error for now). |
 | `ignore_stock` | boolean | `true`    | Never track content that ships with the game. |
 | `lfs_url`      | text    | none      | Git LFS server, when it is not the main remote. Must start with `https://` or `http://`; only used when `mode = "lfs"` (a warning otherwise). |
+
+### `[normalize]`
+
+What counts as editor state: data Hammer changes on every save that is not stored in history (see [storage.md](storage.md)). The save counter, editor build, grid settings and cameras are always editor state.
+
+| Setting   | Type | Default   | Meaning |
+| --------- | ---- | --------- | ------- |
+| `cordons` | text | `"local"` | `local`: cordons are editor state, each computer keeps its own and they are not saved. `saved`: cordons are part of the map, saved and shared. |
 
 ### `[compile.<profile>]`
 
