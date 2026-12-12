@@ -236,6 +236,11 @@ impl GitRepository {
             .map(drop)
     }
 
+    /// Enables Git LFS for this repository (`git lfs install --local`).
+    pub fn install_lfs(&self) -> Result<(), VcsError> {
+        self.run("lfs", &["lfs", "install", "--local"]).map(drop)
+    }
+
     /// The folder holding the repository data (`.git` for a normal
     /// checkout), shared by all worktrees.
     pub fn data_dir(&self) -> Result<PathBuf, VcsError> {
