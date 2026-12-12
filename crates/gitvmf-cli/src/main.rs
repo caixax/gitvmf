@@ -1,10 +1,12 @@
 //! The `gitvmf` command line tool.
 
+mod blame;
 mod config;
 mod filter;
 mod history;
 mod init;
 mod output;
+mod refs;
 mod status;
 
 use std::path::PathBuf;
@@ -48,6 +50,12 @@ enum Command {
     /// Show what changed, object by object, between versions or since the
     /// last save.
     Diff(history::DiffArgs),
+    /// Show who created and changed a solid or entity, and when.
+    Blame(blame::BlameArgs),
+    /// List, create, switch and delete branches.
+    Branch(refs::BranchArgs),
+    /// List, create and delete tags (names for versions).
+    Tag(refs::TagArgs),
     /// Show or change user and project settings.
     Config(config::ConfigArgs),
     /// Commands git runs for gitvmf projects.
@@ -86,6 +94,9 @@ fn run(cli: Cli) -> Result<()> {
         Command::Log(args) => history::log(&session, &dir, args),
         Command::Show(args) => history::show(&session, &dir, args),
         Command::Diff(args) => history::diff(&session, &dir, args),
+        Command::Blame(args) => blame::run(&session, &dir, args),
+        Command::Branch(args) => refs::branch(&session, &dir, args),
+        Command::Tag(args) => refs::tag(&session, &dir, args),
         Command::Filter(args) => filter::run(&session, &dir, args),
         Command::Config(args) => config::run(&session, &dir, args),
     }
