@@ -1,5 +1,6 @@
 //! A gitvmf project: a folder with `gitvmf.toml` and its history.
 
+mod assets;
 mod blame;
 mod branches;
 pub mod files;
@@ -14,9 +15,10 @@ use std::path::{Path, PathBuf};
 use gitvmf_vcs::{Git, GitRepository, Vcs, VcsError};
 use thiserror::Error;
 
-use crate::config::{ConfigError, ConfigIssue, PROJECT_FILE, ProjectConfig, Severity};
+use crate::config::{AssetMode, ConfigError, ConfigIssue, PROJECT_FILE, ProjectConfig, Severity};
 use crate::session::Session;
 
+pub use assets::AssetCheck;
 pub use blame::{Blame, BlameEvent, BlameTarget, KeyBlame};
 pub use branches::{BranchInfo, SwitchReport, TagInfo};
 pub use history::{
@@ -135,6 +137,11 @@ pub enum ProjectError {
         /// The matching objects.
         matches: Vec<String>,
     },
+    /// The project stores assets with Git LFS, which is not installed.
+    #[error(
+        "this project stores assets with Git LFS (assets.mode is lfs), which is not installed. Install it from https://git-lfs.com and try again"
+    )]
+    LfsMissing,
     /// Saving needs a name and email.
     #[error(
         "gitvmf needs your name and email to record who saved each version. Set them with:\n  gitvmf config user set name \"Your Name\"\n  gitvmf config user set email you@example.com"
@@ -223,11 +230,24 @@ impl Project {
         let mut notices = Vec::new();
         if let Some(program) = session.driver_program() {
             setup::register_drivers(&repo, program)?;
-            if setup::refresh_attributes(&root)? {
-                notices.push(
-                    "updated .gitattributes for this version of gitvmf; the change is part of the next save"
-                        .to_owned(),
-                );
+            let mode = config.assets.mode;
+            for (file, body) in [
+                (".gitattributes", files::gitattributes_block(mode)),
+                (".gitignore", files::gitignore_block(mode)),
+            ] {
+                if setup::refresh_managed_block(&root, file, &body)? {
+                    notices.push(format!(
+                        "updated {file} for this version of gitvmf and assets.mode; the change is part of the next save"
+                    ));
+                }
+            }
+            if mode == AssetMode::Lfs {
+                notices.extend(setup::prepare_lfs(
+                    session.git()?,
+                    &repo,
+                    &root,
+                    config.assets.lfs_url.as_deref(),
+                )?);
             }
         }
         Ok(Project {

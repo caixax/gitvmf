@@ -123,13 +123,12 @@ fn init_saves_existing_map_sources_and_lists_them() {
     let ignore = fs::read_to_string(root.join(".gitignore")).unwrap();
     assert!(ignore.starts_with("my_notes/\n"));
 
-    // Assets are not saved by init: they show up as new files.
+    // In local mode assets stay on this computer: git ignores them.
     let project = Project::open(&sandbox.session, &root).unwrap();
     let status = project.status(&sandbox.session).unwrap();
-    assert_eq!(status.changes.len(), 1);
-    assert_eq!(status.changes[0].path, "materials/arena/floor.vtf");
-    assert_eq!(status.changes[0].kind, ChangeKind::Added);
-    assert_eq!(status.changes[0].category, FileCategory::Asset);
+    assert!(status.changes.is_empty(), "{:?}", status.changes);
+    let ignore = fs::read_to_string(root.join(".gitignore")).unwrap();
+    assert!(ignore.contains("\n/materials/\n"), "{ignore}");
 }
 
 #[test]
@@ -337,7 +336,7 @@ fn save_log_show_and_compare() {
     write(&root.join("materials/cave/rock.vtf"), "VTF");
     let error = project.save(&sandbox.session, None).unwrap_err();
     assert!(
-        matches!(error, ProjectError::NothingToSave { assets: 1 }),
+        matches!(error, ProjectError::NothingToSave { assets: 0 }),
         "{error}"
     );
 
@@ -364,7 +363,7 @@ fn save_log_show_and_compare() {
     let saved = project.save(&sandbox.session, None).unwrap();
     assert_eq!(saved.message, "cave.vmf: 1 entity changed");
     assert_eq!(saved.files, ["mapsrc/cave.vmf"]);
-    assert_eq!(saved.assets_left_out, 1);
+    assert_eq!(saved.assets_left_out, 0);
 
     let log = project.log(None, None).unwrap();
     assert_eq!(log.len(), 2);
@@ -399,11 +398,6 @@ fn save_log_show_and_compare() {
     assert_eq!(between.files.len(), 1);
     let disk = project.compare(Some("HEAD~1"), None).unwrap();
     assert!(disk.files.iter().any(|file| file.path == "mapsrc/cave.vmf"));
-    assert!(
-        disk.files
-            .iter()
-            .any(|file| file.path == "materials/cave/rock.vtf")
-    );
     assert!(project.compare(Some("nope"), None).is_err());
 
     // A visual diff of the saved change.
@@ -601,4 +595,95 @@ fn blame_traces_an_entity_through_versions() {
         project.blame("nobody", None),
         Err(ProjectError::TargetNotFound { .. })
     ));
+}
+
+#[test]
+fn assets_are_scanned_locked_and_checked() {
+    let sandbox = Sandbox::new(IDENTITY);
+    let root = sandbox.path("cave");
+    write(&root.join("mapsrc/cave.vmf"), &fixture_text("entities.vmf"));
+    write(
+        &root.join("materials/gitvmf_test/metal_door.vmt"),
+        "LightmappedGeneric { $basetexture gitvmf_test/metal_door }",
+    );
+    write(
+        &root.join("materials/gitvmf_test/metal_door.vtf"),
+        "VTF one",
+    );
+    sandbox.init("cave", Some("hl2mp")).unwrap();
+    let project = Project::open(&sandbox.session, &root).unwrap();
+
+    let scan = project.scan_assets(&sandbox.session).unwrap();
+    assert!(!scan.game_found);
+    let custom: Vec<&str> = scan
+        .assets
+        .iter()
+        .filter(|asset| asset.status == gitvmf_core::assets::AssetStatus::Custom)
+        .map(|asset| asset.path.as_str())
+        .collect();
+    assert_eq!(
+        custom,
+        [
+            "materials/gitvmf_test/metal_door.vmt",
+            "materials/gitvmf_test/metal_door.vtf"
+        ]
+    );
+
+    let check = project.check_assets(&sandbox.session).unwrap();
+    assert!(!check.lock_found);
+    assert_eq!(check.unlisted.len(), 2);
+    assert!(!check.is_ok());
+
+    assert!(project.write_lock(&scan).unwrap());
+    assert!(!project.write_lock(&scan).unwrap());
+    let check = project.check_assets(&sandbox.session).unwrap();
+    assert!(check.is_ok(), "{check:?}");
+
+    write(
+        &root.join("materials/gitvmf_test/metal_door.vtf"),
+        "VTF two",
+    );
+    let check = project.check_assets(&sandbox.session).unwrap();
+    assert_eq!(check.changed, ["materials/gitvmf_test/metal_door.vtf"]);
+
+    // The lock is saved; the assets themselves stay on this computer.
+    let status = project.status(&sandbox.session).unwrap();
+    let paths: Vec<&str> = status
+        .changes
+        .iter()
+        .map(|change| change.path.as_str())
+        .collect();
+    assert_eq!(paths, ["gitvmf.lock"]);
+}
+
+#[test]
+fn lfs_mode_sets_up_git_lfs() {
+    let sandbox = Sandbox::new(IDENTITY);
+    let session = Session::new(sandbox.session.user().clone(), None)
+        .with_git(Git::detect_with_env(isolated_git_env(&sandbox)).unwrap())
+        .with_driver_program("'gitvmf-test'".into());
+    sandbox.init("cave", Some("hl2mp")).unwrap();
+    let root = sandbox.path("cave");
+    let config = fs::read_to_string(root.join("gitvmf.toml"))
+        .unwrap()
+        .replace(
+            "mode = \"local\"",
+            "mode = \"lfs\"\nlfs_url = \"https://lfs.example.com/cave.git/info/lfs\"",
+        );
+    fs::write(root.join("gitvmf.toml"), config).unwrap();
+
+    let project = Project::open(&session, &root).unwrap();
+    assert_eq!(project.notices().len(), 3, "{:?}", project.notices());
+    let attributes = fs::read_to_string(root.join(".gitattributes")).unwrap();
+    assert!(attributes.contains("*.vtf filter=lfs diff=lfs merge=lfs -text"));
+    let ignore = fs::read_to_string(root.join(".gitignore")).unwrap();
+    assert!(!ignore.contains("/materials/"));
+    assert_eq!(
+        fs::read_to_string(root.join(".lfsconfig")).unwrap(),
+        "[lfs]\n\turl = https://lfs.example.com/cave.git/info/lfs\n"
+    );
+    let git_config = fs::read_to_string(root.join(".git/config")).unwrap();
+    assert!(git_config.contains("[filter \"lfs\"]"), "{git_config}");
+    // A second open has nothing left to do.
+    assert!(Project::open(&session, &root).unwrap().notices().is_empty());
 }

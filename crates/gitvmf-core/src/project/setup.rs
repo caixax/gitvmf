@@ -7,9 +7,9 @@
 
 use std::path::Path;
 
-use gitvmf_vcs::GitRepository;
+use gitvmf_vcs::{Git, GitRepository};
 
-use super::files::{BLOCK_END, BLOCK_START, GITATTRIBUTES_BLOCK, with_managed_block};
+use super::files::{BLOCK_END, BLOCK_START, with_managed_block};
 use super::{ProjectError, io_error};
 
 /// The program text git runs for the drivers, such as
@@ -57,22 +57,56 @@ pub(crate) fn register_drivers(repo: &GitRepository, program: &str) -> Result<bo
     Ok(changed)
 }
 
-/// Rewrites the managed block of `.gitattributes` when it is missing or
-/// from an older gitvmf. Returns whether the file changed.
-pub(crate) fn refresh_attributes(root: &Path) -> Result<bool, ProjectError> {
-    let path = root.join(".gitattributes");
+/// Rewrites the managed block of a file when it is missing or out of date
+/// (an older gitvmf, or another asset storage mode). Returns whether the
+/// file changed.
+pub(crate) fn refresh_managed_block(
+    root: &Path,
+    file: &str,
+    body: &str,
+) -> Result<bool, ProjectError> {
+    let path = root.join(file);
     let existing = match std::fs::read_to_string(&path) {
         Ok(text) => text,
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => String::new(),
-        Err(error) => return Err(io_error("read .gitattributes")(error)),
+        Err(error) => return Err(io_error(format!("read {file}"))(error)),
     };
-    let current = format!("{BLOCK_START}\n{GITATTRIBUTES_BLOCK}\n{BLOCK_END}");
+    let current = format!("{BLOCK_START}\n{body}\n{BLOCK_END}");
     if existing.contains(&current) {
         return Ok(false);
     }
-    std::fs::write(&path, with_managed_block(&existing, GITATTRIBUTES_BLOCK))
-        .map_err(io_error("update .gitattributes"))?;
+    std::fs::write(&path, with_managed_block(&existing, body))
+        .map_err(io_error(format!("update {file}")))?;
     Ok(true)
+}
+
+/// Prepares Git LFS for a project that stores assets with it: checks it is
+/// installed, enables it for the repository and writes `.lfsconfig` when a
+/// separate LFS server is set. Returns notices about files it changed.
+pub(crate) fn prepare_lfs(
+    git: &Git,
+    repo: &GitRepository,
+    root: &Path,
+    lfs_url: Option<&str>,
+) -> Result<Vec<String>, ProjectError> {
+    if git.lfs_version().is_none() {
+        return Err(ProjectError::LfsMissing);
+    }
+    if repo.local_config("filter.lfs.")?.is_empty() {
+        repo.install_lfs()?;
+    }
+    let mut notices = Vec::new();
+    if let Some(url) = lfs_url {
+        let wanted = format!("[lfs]\n\turl = {url}\n");
+        let path = root.join(".lfsconfig");
+        if std::fs::read_to_string(&path).ok().as_deref() != Some(wanted.as_str()) {
+            std::fs::write(&path, wanted).map_err(io_error("write .lfsconfig"))?;
+            notices.push(format!(
+                "set the Git LFS server to {url} in .lfsconfig; the change is part of the next save"
+            ));
+        }
+    }
+    Ok(notices)
 }
 
 #[cfg(test)]

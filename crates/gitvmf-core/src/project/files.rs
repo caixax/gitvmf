@@ -6,13 +6,15 @@
 
 use std::path::Path;
 
+use crate::config::AssetMode;
+
 /// First line of a managed block.
 pub const BLOCK_START: &str = "# >>> gitvmf: managed block, changes here are overwritten";
 /// Last line of a managed block.
 pub const BLOCK_END: &str = "# <<< gitvmf";
 
-/// What gitvmf keeps out of history.
-pub const GITIGNORE_BLOCK: &str = "\
+/// What gitvmf always keeps out of history.
+const GITIGNORE_BASE: &str = "\
 # Compiled maps and compiler by-products
 *.bsp
 *.lin
@@ -24,11 +26,43 @@ autosave/
 # AI node graphs, rebuilt by the game
 *.ain";
 
-/// How git must treat project files.
-pub const GITATTRIBUTES_BLOCK: &str = "\
+/// How git must always treat project files.
+const GITATTRIBUTES_BASE: &str = "\
 # Map sources: stored without editor state or line ending conversion,
 # compared object by object
 *.vmf -text filter=gitvmf diff=gitvmf";
+
+/// Folders of custom assets, kept on each computer in `local` mode.
+pub const ASSET_FOLDERS: [&str; 4] = ["materials", "models", "sound", "particles"];
+
+/// Binary asset files stored with Git LFS in `lfs` mode.
+pub const LFS_PATTERNS: [&str; 10] = [
+    "*.vtf", "*.mdl", "*.vvd", "*.vtx", "*.phy", "*.ani", "*.wav", "*.mp3", "*.ogg", "*.pcf",
+];
+
+/// What gitvmf keeps out of history for an asset storage mode.
+pub fn gitignore_block(mode: AssetMode) -> String {
+    let mut block = GITIGNORE_BASE.to_owned();
+    if mode == AssetMode::Local {
+        block.push_str("\n# Custom assets stay on each computer (assets.mode is local)");
+        for folder in ASSET_FOLDERS {
+            block.push_str(&format!("\n/{folder}/"));
+        }
+    }
+    block
+}
+
+/// How git must treat project files for an asset storage mode.
+pub fn gitattributes_block(mode: AssetMode) -> String {
+    let mut block = GITATTRIBUTES_BASE.to_owned();
+    if mode == AssetMode::Lfs {
+        block.push_str("\n# Binary assets are stored with Git LFS (assets.mode is lfs)");
+        for pattern in LFS_PATTERNS {
+            block.push_str(&format!("\n{pattern} filter=lfs diff=lfs merge=lfs -text"));
+        }
+    }
+    block
+}
 
 /// Returns `existing` with the managed block set to `body`, adding the
 /// block at the end when there is none. Lines use LF.

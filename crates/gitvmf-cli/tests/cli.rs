@@ -174,20 +174,20 @@ Not saved yet:
   Maps:
     modified  mapsrc/cave.vmf
     new       mapsrc/cave_b.vmf
-  Assets:
-    new       materials/cave/rock.vtf
   Other files:
     new       notes.txt
 ";
     assert!(text.contains(expected), "{text}");
     assert!(!text.contains("cave.bsp"), "{text}");
+    // Assets stay on this computer while assets.mode is local.
+    assert!(!text.contains("rock.vtf"), "{text}");
 
     let output = env.gitvmf(&["-C", "cave", "status", "--json"]);
     assert_success(&output);
     let json: serde_json::Value = serde_json::from_str(&stdout(&output)).unwrap();
     assert_eq!(json["title"], "cave");
     assert_eq!(json["branch"], "main");
-    assert_eq!(json["changes"].as_array().unwrap().len(), 4);
+    assert_eq!(json["changes"].as_array().unwrap().len(), 3);
     assert_eq!(json["changes"][0]["path"], "mapsrc/cave.vmf");
     assert_eq!(json["changes"][0]["kind"], "modified");
     assert_eq!(json["changes"][0]["category"], "map");

@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 use gitvmf_vcs::{Vcs, VcsError};
 use serde::Serialize;
 
-use super::files::{GITATTRIBUTES_BLOCK, GITIGNORE_BLOCK, write_managed_block};
+use super::files::{gitattributes_block, gitignore_block, write_managed_block};
 use super::{Project, ProjectError, io_error, same_folder};
 use crate::config::{PROJECT_FILE, ProjectConfig, Severity, new_project_file};
 use crate::detect::known_game;
@@ -119,10 +119,16 @@ impl Project {
 
         fs::write(dir.join(PROJECT_FILE), &text)
             .map_err(io_error(format!("write {PROJECT_FILE}")))?;
-        write_managed_block(&dir.join(".gitignore"), GITIGNORE_BLOCK)
-            .map_err(io_error("write .gitignore"))?;
-        write_managed_block(&dir.join(".gitattributes"), GITATTRIBUTES_BLOCK)
-            .map_err(io_error("write .gitattributes"))?;
+        write_managed_block(
+            &dir.join(".gitignore"),
+            &gitignore_block(config.assets.mode),
+        )
+        .map_err(io_error("write .gitignore"))?;
+        write_managed_block(
+            &dir.join(".gitattributes"),
+            &gitattributes_block(config.assets.mode),
+        )
+        .map_err(io_error("write .gitattributes"))?;
 
         let mut saved: Vec<String> = MANAGED_FILES
             .iter()
@@ -180,7 +186,7 @@ pub(crate) fn game_problem(session: &Session, game: &str) -> Option<String> {
 
 /// Every `.vmf` file in the folder, as sorted paths relative to it with
 /// `/` separators. Hidden folders and Hammer autosave folders are skipped.
-fn find_map_sources(root: &Path) -> Result<Vec<String>, ProjectError> {
+pub(crate) fn find_map_sources(root: &Path) -> Result<Vec<String>, ProjectError> {
     let mut found = Vec::new();
     let mut pending = vec![root.to_path_buf()];
     while let Some(dir) = pending.pop() {
