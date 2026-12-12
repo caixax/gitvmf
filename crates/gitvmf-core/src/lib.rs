@@ -7,6 +7,7 @@
 
 pub mod config;
 pub mod detect;
+pub mod normalize;
 pub mod project;
 mod session;
 

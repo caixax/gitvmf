@@ -19,6 +19,9 @@ pub struct ProjectConfig {
     /// The `[assets]` section.
     #[serde(default)]
     pub assets: AssetSettings,
+    /// The `[normalize]` section.
+    #[serde(default)]
+    pub normalize: NormalizeSettings,
     /// Compile profiles by name, from `[compile.<name>]` sections.
     #[serde(default)]
     pub compile: BTreeMap<String, CompileProfile>,
@@ -77,6 +80,28 @@ pub enum AssetMode {
     Lfs,
     /// Assets go to an external content store (not available yet).
     Store,
+}
+
+/// The `[normalize]` section: what counts as editor state rather than map
+/// content.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct NormalizeSettings {
+    /// How cordons are handled.
+    #[serde(default)]
+    pub cordons: CordonHandling,
+}
+
+/// How cordons are handled.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum CordonHandling {
+    /// Cordons are editor state: each computer keeps its own and they are
+    /// not part of saved versions.
+    #[default]
+    Local,
+    /// Cordons are saved with the map and shared.
+    Saved,
 }
 
 /// Options for one compile profile.
@@ -305,6 +330,11 @@ maps = {maps}
 mode = "local"
 # Never track content that ships with the game.
 ignore_stock = true
+
+[normalize]
+# Cordons are editor state kept on each computer ("local"), or part of
+# the map and saved with it ("saved").
+cordons = "local"
 
 # Compile profiles: extra options per compiler. gitvmf adds -game.
 [compile.final]

@@ -404,6 +404,7 @@ dependencies = [
  "gitvmf-vcs",
  "gitvmf-vmf",
  "serde",
+ "serde_json",
  "tempfile",
  "thiserror",
  "toml",
