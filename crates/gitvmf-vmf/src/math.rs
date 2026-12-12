@@ -49,7 +49,9 @@ impl Vec3 {
     /// The vector scaled to length 1, or `None` for a (nearly) zero vector.
     pub fn normalized(self) -> Option<Vec3> {
         let length = self.length();
-        (length > 1e-12).then(|| self * (1.0 / length))
+        // Dividing, not multiplying by the reciprocal, keeps axis-aligned
+        // directions exact: k / k is exactly 1.
+        (length > 1e-12).then(|| Vec3::new(self.x / length, self.y / length, self.z / length))
     }
 
     /// Component-wise minimum.

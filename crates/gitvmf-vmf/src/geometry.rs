@@ -71,6 +71,9 @@ pub fn brush_from_planes(planes: &[Plane]) -> Result<BrushGeometry, GeometryErro
         if polygon.len() < 3 {
             polygon.clear();
         }
+        for point in &mut polygon {
+            snap_to_planes(point, planes);
+        }
         faces.push(polygon);
     }
 
@@ -161,24 +164,29 @@ fn clip_behind(polygon: &[Vec3], plane: &Plane) -> Vec<Vec3> {
             || (distance < -ON_EPSILON && next_distance > ON_EPSILON);
         if crosses {
             let t = distance / (distance - next_distance);
-            out.push(snap_to_plane(point + (polygon[next] - point) * t, plane));
+            out.push(point + (polygon[next] - point) * t);
         }
     }
     out
 }
 
-/// Removes rounding noise on axis-aligned planes, where the coordinate
-/// along the axis is known exactly.
-fn snap_to_plane(mut point: Vec3, plane: &Plane) -> Vec3 {
-    let Vec3 { x, y, z } = plane.normal;
-    if x.abs() == 1.0 {
-        point.x = plane.dist * x;
-    } else if y.abs() == 1.0 {
-        point.y = plane.dist * y;
-    } else if z.abs() == 1.0 {
-        point.z = plane.dist * z;
+/// Removes rounding noise: a point on an axis-aligned plane gets the exact
+/// coordinate of that plane along its axis.
+fn snap_to_planes(point: &mut Vec3, planes: &[Plane]) {
+    for plane in planes {
+        if plane.distance_to(*point).abs() >= ON_EPSILON {
+            continue;
+        }
+        let Vec3 { x, y, z } = plane.normal;
+        let unit = |value: f64| (value.abs() - 1.0).abs() < 1e-12;
+        if unit(x) {
+            point.x = plane.dist * x.signum();
+        } else if unit(y) {
+            point.y = plane.dist * y.signum();
+        } else if unit(z) {
+            point.z = plane.dist * z.signum();
+        }
     }
-    point
 }
 
 #[cfg(test)]
@@ -220,6 +228,15 @@ mod tests {
                 assert!(plane.distance_to(point).abs() < 1e-9);
             }
         }
+    }
+
+    #[test]
+    fn axis_aligned_vertices_are_exact() {
+        // Found by property testing: 125 x 11 x 1 used to give z = 0.9999999999999998.
+        let max = Vec3::new(125.0, 11.0, 1.0);
+        let geometry = brush_from_planes(&box_planes(Vec3::ZERO, max)).unwrap();
+        assert_eq!(geometry.aabb.min, Vec3::ZERO);
+        assert_eq!(geometry.aabb.max, max);
     }
 
     #[test]
