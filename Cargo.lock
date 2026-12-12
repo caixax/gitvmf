@@ -3,5 +3,9 @@
 version = 4
 
 [[package]]
+name = "gitvmf-vcs"
+version = "0.1.0"
+
+[[package]]
 name = "gitvmf-vmf"
 version = "0.1.0"

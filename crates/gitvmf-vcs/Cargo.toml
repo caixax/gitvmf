@@ -1,0 +1,11 @@
+[package]
+name = "gitvmf-vcs"
+description = "Version control abstraction for gitvmf, with a git backend"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+
+[lints]
+workspace = true
