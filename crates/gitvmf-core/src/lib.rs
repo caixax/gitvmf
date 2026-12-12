@@ -5,6 +5,7 @@
 //! tracking, compiling and snapshots. The command line and desktop
 //! frontends stay thin layers over this crate.
 
+pub mod assets;
 pub mod config;
 pub mod detect;
 pub mod diff;
