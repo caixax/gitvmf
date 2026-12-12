@@ -10,6 +10,7 @@ mod error;
 mod lexer;
 mod parser;
 mod tree;
+mod writer;
 
 pub use encoding::Encoding;
 pub use error::{ParseError, ParseErrorKind, WriteError};
