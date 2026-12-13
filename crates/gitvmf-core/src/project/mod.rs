@@ -22,7 +22,7 @@ use crate::session::Session;
 
 pub use assets::AssetCheck;
 pub use blame::{Blame, BlameEvent, BlameTarget, KeyBlame};
-pub use branches::{BranchInfo, SwitchReport, TagInfo};
+pub use branches::{BranchInfo, MapMerge, MergeSummary, SwitchReport, TagInfo};
 pub use compile::{CompileOptions, CompileReport, MapReport};
 pub use history::{
     DIFF_FORMAT, FileDiff, MapComparison, MapCounts, SaveReport, VersionDiff, compare_map_bytes,
@@ -191,6 +191,22 @@ pub enum ProjectError {
     ReleaseFailed {
         /// The maps with problems.
         maps: Vec<String>,
+    },
+    /// A merge is already open.
+    #[error(
+        "a merge is already open: resolve the conflicts in Hammer and run gitvmf save, or run gitvmf merge --abort"
+    )]
+    MergeInProgress,
+    /// No merge is open.
+    #[error("no merge is open")]
+    NoMergeInProgress,
+    /// Merging the current branch into itself.
+    #[error(
+        "\"{name}\" is the branch you are working on; switch to the branch to merge into first"
+    )]
+    MergeSameBranch {
+        /// The branch.
+        name: String,
     },
     /// Saving needs a name and email.
     #[error(

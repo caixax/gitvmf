@@ -21,7 +21,7 @@ pub mod refs;
 use std::collections::HashMap;
 
 use gitvmf_vmf::{Block, Document, Item};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 use refs::{IdAllocator, rewrite_editor_references, rewrite_side_references};
 
@@ -31,7 +31,7 @@ pub const CONFLICT_OURS: &str = "gitvmf_conflict_ours";
 pub const CONFLICT_THEIRS: &str = "gitvmf_conflict_theirs";
 
 /// Why something could not be merged automatically.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum ConflictKind {
     /// Both sides changed the object differently.
@@ -47,7 +47,7 @@ pub enum ConflictKind {
 }
 
 /// One conflict.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Conflict {
     /// Why it is a conflict.
     pub kind: ConflictKind,
@@ -62,7 +62,7 @@ pub struct Conflict {
 }
 
 /// An object of theirs that got a new id.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Renumbered {
     /// The object, such as `solid 12`.
     pub object: String,
@@ -73,7 +73,7 @@ pub struct Renumbered {
 }
 
 /// What a merge did.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct MergeReport {
     /// How many of their changes were taken.
     pub taken: usize,

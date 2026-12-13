@@ -32,7 +32,7 @@ autosave/
 const GITATTRIBUTES_BASE: &str = "\
 # Map sources: stored without editor state or line ending conversion,
 # compared object by object
-*.vmf -text filter=gitvmf diff=gitvmf";
+*.vmf -text filter=gitvmf diff=gitvmf merge=gitvmf";
 
 /// Folders of custom assets, kept on each computer in `local` mode.
 pub const ASSET_FOLDERS: [&str; 4] = ["materials", "models", "sound", "particles"];

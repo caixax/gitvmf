@@ -215,3 +215,77 @@ impl Project {
         Ok(labels)
     }
 }
+
+/// What a merge did to one map.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct MapMerge {
+    /// The map path.
+    pub path: String,
+    /// What the object by object merge did.
+    pub report: crate::merge::MergeReport,
+}
+
+/// What merging a branch did.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct MergeSummary {
+    /// The branch merged.
+    pub branch: String,
+    /// The new version, when the merge finished.
+    pub version: Option<String>,
+    /// Whether there was nothing to merge.
+    pub up_to_date: bool,
+    /// Files with conflicts to resolve before saving.
+    pub conflicts: Vec<String>,
+    /// Maps merged object by object.
+    pub maps: Vec<MapMerge>,
+}
+
+impl Project {
+    /// Merges a branch into the current one. Maps are merged object by
+    /// object; conflicts are left in the conflict visgroups and the merge
+    /// stays open until the maps are fixed in Hammer and saved.
+    pub fn merge(&self, session: &Session, branch: &str) -> Result<MergeSummary, ProjectError> {
+        if self.repo.open_merge()?.is_some() {
+            return Err(ProjectError::MergeInProgress);
+        }
+        let status = self.repo.status()?;
+        if status.branch.as_deref() == Some(branch) {
+            return Err(ProjectError::MergeSameBranch {
+                name: branch.to_owned(),
+            });
+        }
+        let unsaved: Vec<String> = status
+            .changes
+            .into_iter()
+            .map(|change| change.path)
+            .collect();
+        if !unsaved.is_empty() {
+            return Err(ProjectError::UnsavedChanges { files: unsaved });
+        }
+        let identity = session.identity(&self.root)?;
+        crate::filters::take_merge_reports(session, &self.root);
+        let outcome = self.repo.merge_branch(branch, &identity)?;
+        let maps = crate::filters::take_merge_reports(session, &self.root)
+            .into_iter()
+            .map(|stored| MapMerge {
+                path: stored.path,
+                report: stored.report,
+            })
+            .collect();
+        Ok(MergeSummary {
+            branch: branch.to_owned(),
+            version: outcome.revision.map(|revision| revision.short().to_owned()),
+            up_to_date: outcome.up_to_date,
+            conflicts: outcome.conflicts,
+            maps,
+        })
+    }
+
+    /// Abandons an open merge, putting the files back as they were.
+    pub fn abort_merge(&self) -> Result<(), ProjectError> {
+        if self.repo.open_merge()?.is_none() {
+            return Err(ProjectError::NoMergeInProgress);
+        }
+        Ok(self.repo.abort_merge()?)
+    }
+}

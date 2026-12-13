@@ -169,6 +169,14 @@ impl Project {
                 });
             }
         }
+        if let Some(merge) = self.repo.open_merge()? {
+            issues.push(StatusIssue {
+                severity: Severity::Warning,
+                message: format!(
+                    "a merge is open ({merge}): fix the conflicts in Hammer (visgroups gitvmf_conflict_ours and gitvmf_conflict_theirs) and run gitvmf save, or run gitvmf merge --abort"
+                ),
+            });
+        }
         if let Some(message) = game_problem(session, &self.config.project.game) {
             issues.push(StatusIssue {
                 severity: Severity::Warning,

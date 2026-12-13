@@ -35,6 +35,14 @@ pub fn driver_settings(program: &str) -> Vec<(String, String)> {
             "diff.gitvmf.command".to_owned(),
             format!("{program} filter diff"),
         ),
+        (
+            "merge.gitvmf.name".to_owned(),
+            "gitvmf object by object map merge".to_owned(),
+        ),
+        (
+            "merge.gitvmf.driver".to_owned(),
+            format!("{program} filter merge %O %A %B %P"),
+        ),
     ]
 }
 
@@ -43,6 +51,7 @@ pub fn driver_settings(program: &str) -> Vec<(String, String)> {
 pub(crate) fn register_drivers(repo: &GitRepository, program: &str) -> Result<bool, ProjectError> {
     let mut current = repo.local_config("filter.gitvmf.")?;
     current.extend(repo.local_config("diff.gitvmf.")?);
+    current.extend(repo.local_config("merge.gitvmf.")?);
     let mut changed = false;
     for (key, value) in driver_settings(program) {
         let up_to_date = current
@@ -128,7 +137,7 @@ mod tests {
     #[test]
     fn settings_cover_both_filters_and_the_diff_driver() {
         let settings = driver_settings("'gitvmf'");
-        assert_eq!(settings.len(), 3);
+        assert_eq!(settings.len(), 5);
         assert_eq!(settings[0].1, "'gitvmf' filter clean -- %f");
         assert_eq!(settings[2].0, "diff.gitvmf.command");
     }

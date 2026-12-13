@@ -311,6 +311,9 @@ impl Project {
     /// A message describing the changes to the given files, such as
     /// `cave.vmf: 2 solids changed`.
     fn automatic_message(&self, files: &[FileChange]) -> Result<String, ProjectError> {
+        if let Some(message) = self.repo.open_merge()? {
+            return Ok(message);
+        }
         let head = self.repo.head()?;
         let diffs = self.file_diffs(files.to_vec(), head.as_ref(), None)?;
         let maps: Vec<&FileDiff> = diffs
