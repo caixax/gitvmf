@@ -5,7 +5,7 @@ use std::path::Path;
 use anyhow::Result;
 use clap::{Args, Subcommand};
 use gitvmf_core::Session;
-use gitvmf_core::project::Project;
+use gitvmf_core::project::{MergeSummary, Project};
 
 use crate::output::{ADDED, DIM, MODIFIED, paint, print_notices};
 
@@ -224,6 +224,15 @@ pub fn merge(session: &Session, dir: &Path, args: MergeArgs) -> Result<()> {
     } else if summary.up_to_date {
         anstream::println!("Nothing to merge: {branch} has no versions this branch lacks.");
     } else {
+        print_merge(&summary);
+    }
+    finish_merge(&summary)
+}
+
+/// Prints what a merge did to each map, and how it ended.
+pub fn print_merge(summary: &MergeSummary) {
+    let branch = &summary.branch;
+    {
         for map in &summary.maps {
             let report = &map.report;
             anstream::println!(
@@ -271,6 +280,10 @@ pub fn merge(session: &Session, dir: &Path, args: MergeArgs) -> Result<()> {
             }
         }
     }
+}
+
+/// Fails when the merge waits for decisions, so the exit code says so.
+pub fn finish_merge(summary: &MergeSummary) -> Result<()> {
     if summary.version.is_none() && !summary.up_to_date {
         anyhow::bail!("the merge needs your decisions before it can be saved");
     }

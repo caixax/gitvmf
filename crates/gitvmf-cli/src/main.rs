@@ -9,6 +9,7 @@ mod history;
 mod init;
 mod output;
 mod refs;
+mod remote;
 mod snapshot;
 mod status;
 
@@ -67,6 +68,14 @@ enum Command {
     Tag(refs::TagArgs),
     /// Merge another branch into the current one, object by object.
     Merge(refs::MergeArgs),
+    /// List, add and remove remotes (servers that keep a copy of the project).
+    Remote(remote::RemoteArgs),
+    /// Send the saved versions of the current branch to a remote.
+    Push(remote::PushArgs),
+    /// Take the new versions from a remote and merge them, object by object.
+    Pull(remote::PullArgs),
+    /// Copy a project from a server and prepare it.
+    Clone(remote::CloneArgs),
     /// Zip the project at a version for someone who works without history.
     Export(snapshot::ExportArgs),
     /// Pack the changes made since the base version into a .gvsnap file.
@@ -101,6 +110,11 @@ fn run(cli: Cli) -> Result<()> {
         None => cwd,
     };
     let mut session = Session::load()?;
+    // Sign-in prompts only for a person at a terminal, never for the commands
+    // git runs itself.
+    let interactive = !matches!(cli.command, Command::Filter(_))
+        && std::io::IsTerminal::is_terminal(&std::io::stdin());
+    session = session.with_prompts(interactive);
     if let Ok(executable) = std::env::current_exe() {
         session = session.with_driver_program(driver_program(&executable));
     }
@@ -118,6 +132,10 @@ fn run(cli: Cli) -> Result<()> {
         Command::Branch(args) => refs::branch(&session, &dir, args),
         Command::Tag(args) => refs::tag(&session, &dir, args),
         Command::Merge(args) => refs::merge(&session, &dir, args),
+        Command::Remote(args) => remote::remote(&session, &dir, args),
+        Command::Push(args) => remote::push(&session, &dir, args),
+        Command::Pull(args) => remote::pull(&session, &dir, args),
+        Command::Clone(args) => remote::clone(&session, &dir, args),
         Command::Export(args) => snapshot::export(&session, &dir, args),
         Command::Snapshot(args) => snapshot::snapshot(&session, &dir, args),
         Command::Import(args) => snapshot::import(&session, &dir, args),

@@ -893,3 +893,173 @@ fn export_snapshot_and_import_round_trip() {
     let log = stdout(&env.gitvmf(&["-C", "cave", "log", "-n", "1"]));
     assert!(log.contains("Faster door"), "{log}");
 }
+
+#[test]
+fn push_clone_and_pull_through_a_server() {
+    let env = TestEnv::with_identity();
+    let map = project_with_map(&env);
+    env.git(&[
+        "init",
+        "-q",
+        "--bare",
+        "--initial-branch=main",
+        "server.git",
+    ]);
+    let server = env.path("server.git");
+    let server = server.to_str().unwrap();
+    let edit = |map: &Path, from: &str, to: &str| {
+        let text = fs::read_to_string(map).unwrap().replacen(from, to, 1);
+        fs::write(map, text).unwrap();
+    };
+
+    let output = env.gitvmf(&["-C", "cave", "push"]);
+    assert_eq!(output.status.code(), Some(1));
+    assert!(
+        stderr(&output).contains("gitvmf remote add"),
+        "{}",
+        stderr(&output)
+    );
+    assert_success(&env.gitvmf(&["-C", "cave", "remote", "add", server]));
+    assert!(stdout(&env.gitvmf(&["-C", "cave", "remote"])).contains("origin"));
+    let output = env.gitvmf(&["-C", "cave", "push"]);
+    assert_success(&output);
+    assert!(
+        stdout(&output).contains("Sent main to origin"),
+        "{}",
+        stdout(&output)
+    );
+    assert!(
+        stdout(&output).contains("local asset mode"),
+        "{}",
+        stdout(&output)
+    );
+    assert!(stdout(&env.gitvmf(&["-C", "cave", "push"])).contains("already has every version"));
+
+    // A second mapper copies the project and sends a change.
+    let output = env.gitvmf(&["clone", server, "copy"]);
+    assert_success(&output);
+    assert!(
+        stdout(&output).contains("Copied cave"),
+        "{}",
+        stdout(&output)
+    );
+    let copy_map = env.path("copy/mapsrc/cave.vmf");
+    // Same map, without the other mapper's editor state; nothing to save.
+    assert!(fs::read_to_string(&copy_map).unwrap().contains("door_main"));
+    let status = stdout(&env.gitvmf(&["-C", "copy", "status"]));
+    assert!(status.contains("Everything is saved."), "{status}");
+    let attributes = env.git(&["-C", "copy", "config", "--local", "merge.gitvmf.driver"]);
+    assert!(attributes.contains("filter merge"), "{attributes}");
+    edit(&copy_map, "\"speed\" \"100\"", "\"speed\" \"150\"");
+    assert_success(&env.gitvmf(&["-C", "copy", "save", "-m", "Faster door"]));
+    assert_success(&env.gitvmf(&["-C", "copy", "push"]));
+
+    // The first mapper changed another key: push is refused until pull.
+    edit(&map, "\"wait\" \"-1\"", "\"wait\" \"8\"");
+    assert_success(&env.gitvmf(&["-C", "cave", "save", "-m", "Door waits"]));
+    let output = env.gitvmf(&["-C", "cave", "push"]);
+    assert_eq!(output.status.code(), Some(1));
+    assert!(
+        stderr(&output).contains("run gitvmf pull"),
+        "{}",
+        stderr(&output)
+    );
+    let output = env.gitvmf(&["-C", "cave", "pull"]);
+    assert_success(&output);
+    assert!(
+        stdout(&output).contains("Merged origin/main"),
+        "{}",
+        stdout(&output)
+    );
+    let merged = fs::read_to_string(&map).unwrap();
+    assert!(merged.contains("\"speed\" \"150\"") && merged.contains("\"wait\" \"8\""));
+    assert_success(&env.gitvmf(&["-C", "cave", "push"]));
+    let output = env.gitvmf(&["-C", "copy", "pull"]);
+    assert_success(&output);
+    assert!(
+        fs::read_to_string(&copy_map)
+            .unwrap()
+            .contains("\"wait\" \"8\"")
+    );
+    assert!(stdout(&env.gitvmf(&["-C", "copy", "pull"])).contains("Already up to date"));
+
+    // Errors in plain words.
+    let output = env.gitvmf(&["clone", env.path("nowhere.git").to_str().unwrap(), "lost"]);
+    assert_eq!(output.status.code(), Some(1));
+    assert!(
+        stderr(&output).contains("has no project at that address"),
+        "{}",
+        stderr(&output)
+    );
+    let output = env.gitvmf(&["clone", server, "copy"]);
+    assert!(
+        stderr(&output).contains("is not empty"),
+        "{}",
+        stderr(&output)
+    );
+    let output = env.gitvmf(&["-C", "cave", "assets", "pull"]);
+    assert!(
+        stderr(&output).contains("local asset mode"),
+        "{}",
+        stderr(&output)
+    );
+}
+
+#[test]
+fn lfs_assets_travel_with_push_and_clone() {
+    let env = TestEnv::with_identity();
+    if !env
+        .command("git")
+        .args(["lfs", "version"])
+        .output()
+        .is_ok_and(|o| o.status.success())
+    {
+        eprintln!("git-lfs is not installed, skipping");
+        return;
+    }
+    project_with_map(&env);
+    assert_success(&env.gitvmf(&[
+        "-C",
+        "cave",
+        "config",
+        "project",
+        "set",
+        "assets.mode",
+        "lfs",
+    ]));
+    let texture = "materials/gitvmf_test/metal_door.vtf";
+    write(&env.path("cave").join(texture), "VTF texture bytes");
+    assert_success(&env.gitvmf(&["-C", "cave", "save", "-m", "Use LFS"]));
+    env.git(&[
+        "init",
+        "-q",
+        "--bare",
+        "--initial-branch=main",
+        "server.git",
+    ]);
+    let server = env.path("server.git");
+    assert_success(&env.gitvmf(&["-C", "cave", "remote", "add", server.to_str().unwrap()]));
+    let output = env.gitvmf(&["-C", "cave", "push"]);
+    assert_success(&output);
+    assert!(
+        !stdout(&output).contains("local asset mode"),
+        "{}",
+        stdout(&output)
+    );
+
+    assert_success(&env.gitvmf(&["clone", server.to_str().unwrap(), "copy"]));
+    assert_eq!(
+        fs::read_to_string(env.path("copy").join(texture)).unwrap(),
+        "VTF texture bytes"
+    );
+    assert!(
+        env.git(&["-C", "copy", "lfs", "ls-files"])
+            .contains("metal_door.vtf")
+    );
+    let output = env.gitvmf(&["-C", "copy", "assets", "pull"]);
+    assert!(
+        stdout(&output).contains("Downloaded the assets"),
+        "{}",
+        stdout(&output)
+    );
+}

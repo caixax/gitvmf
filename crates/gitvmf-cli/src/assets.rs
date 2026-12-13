@@ -6,7 +6,7 @@ use anyhow::{Result, bail};
 use clap::{Args, Subcommand};
 use gitvmf_core::Session;
 use gitvmf_core::assets::{AssetEntry, AssetStatus};
-use gitvmf_core::project::Project;
+use gitvmf_core::project::{AssetCheck, Project};
 
 use crate::output::{ADDED, BOLD, DIM, REMOVED, paint, print_notices};
 
@@ -31,6 +31,13 @@ enum AssetsAction {
         #[arg(long)]
         json: bool,
     },
+    /// Download the custom assets stored on the server (lfs mode), then
+    /// check them.
+    Pull {
+        /// Print the result as JSON.
+        #[arg(long)]
+        json: bool,
+    },
 }
 
 pub fn run(session: &Session, dir: &Path, args: AssetsArgs) -> Result<()> {
@@ -39,6 +46,13 @@ pub fn run(session: &Session, dir: &Path, args: AssetsArgs) -> Result<()> {
     match args.action.unwrap_or(AssetsAction::Check { json: false }) {
         AssetsAction::Scan { json } => scan(session, &project, json),
         AssetsAction::Check { json } => check(session, &project, json),
+        AssetsAction::Pull { json } => {
+            let result = project.pull_assets(session)?;
+            if !json {
+                anstream::println!("Downloaded the assets stored with Git LFS.");
+            }
+            report(&project, &result, json)
+        }
     }
 }
 
@@ -95,6 +109,10 @@ fn scan(session: &Session, project: &Project, json: bool) -> Result<()> {
 
 fn check(session: &Session, project: &Project, json: bool) -> Result<()> {
     let check = project.check_assets(session)?;
+    report(project, &check, json)
+}
+
+fn report(project: &Project, check: &AssetCheck, json: bool) -> Result<()> {
     if json {
         crate::print_json(&check)?;
     } else {
