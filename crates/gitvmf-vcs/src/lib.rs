@@ -241,6 +241,11 @@ pub trait Vcs {
     /// Downloads the versions and tags of a remote without changing files.
     fn fetch(&self, remote: &str) -> Result<(), VcsError>;
 
+    /// How many versions the current branch has that the copy of `branch`
+    /// last fetched from `remote` lacks, and the other way round. `None`
+    /// when the remote has no such branch yet.
+    fn ahead_behind(&self, remote: &str, branch: &str) -> Result<Option<(usize, usize)>, VcsError>;
+
     /// Merges the copy of `branch` last fetched from `remote` into the
     /// current branch, like [`Vcs::merge_branch`]. Nothing happens when the
     /// remote does not have the branch.

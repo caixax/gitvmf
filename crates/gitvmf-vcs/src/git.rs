@@ -61,6 +61,7 @@ pub struct Git {
     env: Vec<(OsString, OsString)>,
     version: GitVersion,
     prompts: bool,
+    sign_in_windows: bool,
 }
 
 /// Keeps git from opening a console window when called from the desktop
@@ -82,6 +83,7 @@ impl Git {
             env,
             version: GitVersion::MINIMUM,
             prompts: false,
+            sign_in_windows: false,
         };
         let output = git
             .base_command()
@@ -179,6 +181,14 @@ impl Git {
         self
     }
 
+    /// Lets credential helpers (such as Git Credential Manager) open their
+    /// sign-in windows when talking to servers, for programs without a
+    /// terminal. Git itself still never waits for terminal input.
+    pub fn with_sign_in_windows(mut self, allow: bool) -> Git {
+        self.sign_in_windows = allow;
+        self
+    }
+
     /// Clones `url` into `dir`, which must not exist or be empty.
     pub fn clone_repository(&self, url: &str, dir: &Path) -> Result<GitRepository, VcsError> {
         let output = self
@@ -199,20 +209,24 @@ impl Git {
     /// A command that talks to servers: when prompts are allowed, it may
     /// ask for a sign-in in the terminal.
     fn network_command(&self, dir: Option<&Path>) -> Command {
-        let mut command = self.prepared(self.prompts);
+        let mut command = self.prepared(true);
         if let Some(dir) = dir {
             command.arg("-C").arg(dir);
         }
         command
     }
 
-    fn prepared(&self, prompts: bool) -> Command {
+    fn prepared(&self, network: bool) -> Command {
+        let prompts = network && self.prompts;
         let mut command = Command::new(&self.program);
         command.env("LC_ALL", "C").env("LANG", "C");
         if prompts {
             command.stdin(Stdio::inherit());
         } else {
-            command.env("GIT_TERMINAL_PROMPT", "0").stdin(Stdio::null());
+            command.stdin(Stdio::null());
+        }
+        if !prompts && !(network && self.sign_in_windows) {
+            command.env("GIT_TERMINAL_PROMPT", "0");
         }
         for (key, value) in &self.env {
             command.env(key, value);
@@ -990,6 +1004,38 @@ impl Vcs for GitRepository {
         } else {
             Err(remote_failure("fetch", remote, &self.root, &output))
         }
+    }
+
+    fn ahead_behind(&self, remote: &str, branch: &str) -> Result<Option<(usize, usize)>, VcsError> {
+        let tracking = format!("refs/remotes/{remote}/{branch}");
+        let known = self
+            .git
+            .command(&self.root)
+            .args(["show-ref", "--verify", "--quiet", &tracking])
+            .output()?
+            .status
+            .success();
+        if !known {
+            return Ok(None);
+        }
+        if self.head()?.is_none() {
+            let output = self.run("rev-list", &["rev-list", "--count", &tracking])?;
+            let behind = String::from_utf8_lossy(&output.stdout)
+                .trim()
+                .parse()
+                .unwrap_or(0);
+            return Ok(Some((0, behind)));
+        }
+        let range = format!("HEAD...{tracking}");
+        let output = self.run("rev-list", &["rev-list", "--left-right", "--count", &range])?;
+        let text = String::from_utf8_lossy(&output.stdout);
+        let mut counts = text
+            .split_whitespace()
+            .map(|count| count.parse().unwrap_or(0));
+        Ok(Some((
+            counts.next().unwrap_or(0),
+            counts.next().unwrap_or(0),
+        )))
     }
 
     fn merge_remote(
