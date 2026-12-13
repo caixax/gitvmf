@@ -831,3 +831,65 @@ fn branches_merge_object_by_object() {
     assert_eq!(fs::read(&map).unwrap(), saved);
     assert_ne!(before, saved);
 }
+
+#[test]
+fn export_snapshot_and_import_round_trip() {
+    let env = TestEnv::with_identity();
+    let map = project_with_map(&env);
+    let output = env.gitvmf(&["-C", "cave", "export"]);
+    assert_success(&output);
+    let exports: Vec<PathBuf> = fs::read_dir(env.path("cave/exports"))
+        .unwrap()
+        .map(|entry| entry.unwrap().path())
+        .collect();
+    assert_eq!(exports.len(), 1, "{}", stdout(&output));
+    zip::ZipArchive::new(fs::File::open(&exports[0]).unwrap())
+        .unwrap()
+        .extract(env.path("helper"))
+        .unwrap();
+
+    // The helper works in the unzipped export, without history.
+    let helper_map = env.path("helper/mapsrc/cave.vmf");
+    let text = fs::read_to_string(&helper_map).unwrap().replacen(
+        "\"speed\" \"100\"",
+        "\"speed\" \"150\"",
+        1,
+    );
+    fs::write(&helper_map, text).unwrap();
+    let output = env.gitvmf(&["-C", "helper", "snapshot", "-m", "Faster door"]);
+    assert_success(&output);
+    assert!(
+        stdout(&output).contains("changed mapsrc/cave.vmf"),
+        "{}",
+        stdout(&output)
+    );
+    let snapshot = fs::read_dir(env.path("helper/exports"))
+        .unwrap()
+        .map(|entry| entry.unwrap().path())
+        .find(|path| path.extension().is_some_and(|ext| ext == "gvsnap"))
+        .unwrap();
+
+    // Meanwhile the project changes another key of the same door.
+    let text = fs::read_to_string(&map)
+        .unwrap()
+        .replacen("\"wait\" \"-1\"", "\"wait\" \"8\"", 1);
+    fs::write(&map, text).unwrap();
+    let output = env.gitvmf(&["-C", "cave", "import", snapshot.to_str().unwrap()]);
+    assert_eq!(
+        output.status.code(),
+        Some(1),
+        "unsaved changes must stop the import"
+    );
+    assert_success(&env.gitvmf(&["-C", "cave", "save", "-m", "Door waits"]));
+    let output = env.gitvmf(&["-C", "cave", "import", snapshot.to_str().unwrap()]);
+    assert_success(&output);
+    assert!(
+        stdout(&output).contains("Imported as version"),
+        "{}",
+        stdout(&output)
+    );
+    let merged = fs::read_to_string(&map).unwrap();
+    assert!(merged.contains("\"speed\" \"150\"") && merged.contains("\"wait\" \"8\""));
+    let log = stdout(&env.gitvmf(&["-C", "cave", "log", "-n", "1"]));
+    assert!(log.contains("Faster door"), "{log}");
+}

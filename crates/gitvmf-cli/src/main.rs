@@ -9,6 +9,7 @@ mod history;
 mod init;
 mod output;
 mod refs;
+mod snapshot;
 mod status;
 
 use std::path::PathBuf;
@@ -66,6 +67,12 @@ enum Command {
     Tag(refs::TagArgs),
     /// Merge another branch into the current one, object by object.
     Merge(refs::MergeArgs),
+    /// Zip the project at a version for someone who works without history.
+    Export(snapshot::ExportArgs),
+    /// Pack the changes made since the base version into a .gvsnap file.
+    Snapshot(snapshot::SnapshotArgs),
+    /// Merge a .gvsnap snapshot into the project.
+    Import(snapshot::ImportArgs),
     /// Show or change user and project settings.
     Config(config::ConfigArgs),
     /// Commands git runs for gitvmf projects.
@@ -111,6 +118,9 @@ fn run(cli: Cli) -> Result<()> {
         Command::Branch(args) => refs::branch(&session, &dir, args),
         Command::Tag(args) => refs::tag(&session, &dir, args),
         Command::Merge(args) => refs::merge(&session, &dir, args),
+        Command::Export(args) => snapshot::export(&session, &dir, args),
+        Command::Snapshot(args) => snapshot::snapshot(&session, &dir, args),
+        Command::Import(args) => snapshot::import(&session, &dir, args),
         Command::Filter(args) => filter::run(&session, &dir, args),
         Command::Config(args) => config::run(&session, &dir, args),
     }
