@@ -16,12 +16,6 @@ Opening a folder that is not a project yet (File, Open project), dropping a fold
 - **Assets**: every material, texture, model and sound the maps need, as custom, stock or missing, with what needs it and a picture of each material and texture (hover for a larger one). Pictures are read from the project folder first, then from the game's folders and VPK archives. Update gitvmf.lock records the custom ones; in lfs mode, Download from Git LFS gets them from the server.
 - **Build**: compile with a profile (and optionally cubemaps) with the live output of each tool, problems highlighted, and a result per map; release a version with a changelog and an archive.
 
-## 3D view
-
-The header of a map's changes, in Changes and in History, switches between List and 3D. The 3D view draws the map in its newer version: added brushes and entities in green, changed ones in yellow, removed ones in red where they were, and where a moved or reshaped object was as a see-through yellow shape. The rest of the map is drawn see-through (Whole map turns it off), without tool textures such as the sky shell and nodraw faces, so the changes are visible from anywhere. Point entities are small boxes at their origin.
-
-Drag to turn around the point you look at, drag with the right or middle button to move, scroll to zoom, and hold W, A, S, D (Q and E for down and up) to fly. Click an object to select it: the bar under the view shows what changed in it and its position, with Copy position. Double-click or press F to go to the selection (F with nothing selected shows all the changes); Previous and Next go from change to change. The view is drawn with the graphics card (wgpu); when no suitable driver is found, it says so and the list keeps working.
-
 The File menu also exports the project for a helper, makes a snapshot and imports one. When assets changed both in the project and in the snapshot, a dialog asks whether to keep yours, take theirs or keep both. Conflicting objects of a merge, a pull or an import stay in the maps in the visgroups `gitvmf_conflict_ours` and `gitvmf_conflict_theirs`; a banner explains how to finish or abandon the merge.
 
 The project is read again when the window gets the focus back, so changes saved in Hammer show up right away. All work with the project, git and servers runs in the background; the window never freezes.
@@ -34,6 +28,12 @@ The project is read again when the window gets the focus back, so changes saved 
 | Ctrl+P | Push |
 | Ctrl+Shift+P | Pull |
 | F5 | Read the project again |
+
+## 3D view
+
+The header of a map's changes, in Changes and in History, switches between List and 3D. The 3D view draws the map in its newer version: added brushes and entities in green, changed ones in yellow, removed ones in red where they were, and where a moved or reshaped object was as a see-through yellow shape. The rest of the map is drawn see-through (Whole map turns it off), without tool textures such as the sky shell and nodraw faces, so the changes are visible from anywhere. Point entities are small boxes at their origin.
+
+Drag to turn around the point you look at, drag with the right or middle button to move, scroll to zoom, and hold W, A, S, D (Q and E for down and up) to fly. Click an object to select it: the bar under the view shows what changed in it and its position, with Copy position. Double-click or press F to go to the selection (F with nothing selected shows all the changes); Previous and Next go from change to change. The view is drawn with the graphics card (wgpu); when no suitable driver is found, it says so and the list keeps working.
 
 ## Signing in
 
