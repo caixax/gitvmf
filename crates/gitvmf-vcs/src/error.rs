@@ -141,7 +141,7 @@ pub enum VcsError {
     },
     /// The histories have nothing in common.
     #[error(
-        "{remote} holds a different project history, with nothing in common with this one. To work on it, use gitvmf clone in an empty folder"
+        "{remote} holds a different project history, with nothing in common with this one. If you just created it on the server with a README, license or .gitignore, create it again empty; to work on an existing project, use gitvmf clone in an empty folder"
     )]
     UnrelatedHistories {
         /// The remote.
