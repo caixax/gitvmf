@@ -40,7 +40,7 @@ impl From<ChangeType> for LineKind {
 }
 
 /// One line of a rendered difference.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct DiffLine {
     /// What the line reports.
     pub kind: LineKind,
@@ -48,6 +48,8 @@ pub struct DiffLine {
     pub indent: usize,
     /// The text, without marker or indentation.
     pub text: String,
+    /// Where in the map the change is, for objects with a known place.
+    pub position: Option<[f64; 3]>,
 }
 
 impl fmt::Display for DiffLine {
@@ -62,7 +64,8 @@ impl fmt::Display for DiffLine {
     }
 }
 
-/// Renders a difference as lines such as `~ solid 12: moved +64 X`.
+/// Renders a difference as lines such as
+/// `~ solid 12: moved +64 X from (0 0 32) to (64 0 32)`.
 pub fn render(diff: &MapDiff) -> Vec<DiffLine> {
     let mut lines = Vec::new();
     if !diff.world.is_empty() {
@@ -71,6 +74,7 @@ pub fn render(diff: &MapDiff) -> Vec<DiffLine> {
             kind: LineKind::Modified,
             indent: 0,
             text: format!("map settings: {}", changes.join("; ")),
+            position: None,
         });
     }
     for object in &diff.objects {
@@ -78,6 +82,7 @@ pub fn render(diff: &MapDiff) -> Vec<DiffLine> {
             kind: object.change.into(),
             indent: usize::from(object.entity.is_some()),
             text: object_text(object),
+            position: object.position(),
         });
     }
     for visgroup in &diff.visgroups {
@@ -92,6 +97,7 @@ pub fn render(diff: &MapDiff) -> Vec<DiffLine> {
             kind: visgroup.change.into(),
             indent: 0,
             text,
+            position: None,
         });
     }
     for name in &diff.other {
@@ -99,6 +105,7 @@ pub fn render(diff: &MapDiff) -> Vec<DiffLine> {
             kind: LineKind::Modified,
             indent: 0,
             text: format!("{name} changed"),
+            position: None,
         });
     }
     lines
@@ -120,27 +127,55 @@ fn object_text(object: &ObjectChange) -> String {
             label
         }
     };
+    let position = object.position();
+    let moved = object
+        .details
+        .iter()
+        .any(|detail| matches!(detail, Detail::Moved { .. }));
+    if let Some(position) = position.filter(|_| !moved) {
+        label.push_str(&format!(" at ({})", format_point(position)));
+    }
     if object.change != ChangeType::Modified {
-        if let Some(origin) = object.origin {
-            label.push_str(&format!(" at ({})", format_point(origin)));
-        } else if let Some(bounds) = object.bounds {
-            label.push_str(&format!(", {}", format_bounds(bounds)));
+        if let (None, Some(bounds)) = (object.origin, object.bounds) {
+            label.push_str(&format!(", size {}", format_size(bounds.size())));
         }
         return label;
     }
     if object.details.is_empty() {
         return label;
     }
-    let details: Vec<String> = object.details.iter().map(detail_text).collect();
+    let details: Vec<String> = object
+        .details
+        .iter()
+        .map(|detail| detail_text(detail, position))
+        .collect();
     format!("{label}: {}", details.join("; "))
 }
 
-fn detail_text(detail: &Detail) -> String {
+fn detail_text(detail: &Detail, position: Option<[f64; 3]>) -> String {
     match detail {
-        Detail::Moved { offset } => format!("moved {}", format_offset(*offset)),
-        Detail::Reshaped { new, .. } => match new {
-            Some(bounds) => format!("shape changed, now {}", format_bounds(*bounds)),
-            None => "shape changed".to_owned(),
+        Detail::Moved { offset } => match position {
+            Some(to) => {
+                let from = [0, 1, 2].map(|axis| to[axis] - offset[axis]);
+                format!(
+                    "moved {} from ({}) to ({})",
+                    format_offset(*offset),
+                    format_point(from),
+                    format_point(to)
+                )
+            }
+            None => format!("moved {}", format_offset(*offset)),
+        },
+        Detail::Reshaped { old, new } => match (old, new) {
+            (Some(old), Some(new)) if format_size(old.size()) != format_size(new.size()) => {
+                format!(
+                    "resized from {} to {}",
+                    format_size(old.size()),
+                    format_size(new.size())
+                )
+            }
+            (_, Some(new)) => format!("shape changed, now {}", format_bounds(*new)),
+            _ => "shape changed".to_owned(),
         },
         Detail::Material { sides, old, new } => {
             format!("material {old} -> {new} on {}", sides_text(sides))
@@ -250,12 +285,21 @@ pub(crate) fn format_number(value: f64) -> String {
     }
 }
 
-fn format_point(point: [f64; 3]) -> String {
+/// A point as Hammer writes it, such as `64 0 32`.
+pub fn format_point(point: [f64; 3]) -> String {
     point
         .iter()
         .map(|value| format_number(*value))
         .collect::<Vec<_>>()
         .join(" ")
+}
+
+/// A size such as `64 x 64 x 128`.
+fn format_size(size: [f64; 3]) -> String {
+    size.iter()
+        .map(|value| format_number(*value))
+        .collect::<Vec<_>>()
+        .join(" x ")
 }
 
 fn format_bounds(bounds: Bounds) -> String {

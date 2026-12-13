@@ -21,7 +21,7 @@ use serde::Serialize;
 
 use crate::normalize::{NormalizeError, NormalizeOptions, strip_editor_state};
 
-pub use text::{DiffLine, LineKind, format_offset, render};
+pub use text::{DiffLine, LineKind, format_offset, format_point, render};
 
 /// Everything that differs between two versions of a map.
 #[derive(Debug, Clone, Default, PartialEq, Serialize)]
@@ -70,6 +70,18 @@ pub struct Bounds {
     pub max: [f64; 3],
 }
 
+impl Bounds {
+    /// The middle of the box.
+    pub fn center(&self) -> [f64; 3] {
+        [0, 1, 2].map(|axis| (self.min[axis] + self.max[axis]) / 2.0)
+    }
+
+    /// Width, depth and height.
+    pub fn size(&self) -> [f64; 3] {
+        [0, 1, 2].map(|axis| self.max[axis] - self.min[axis])
+    }
+}
+
 impl From<Aabb> for Bounds {
     fn from(aabb: Aabb) -> Self {
         Bounds {
@@ -107,6 +119,16 @@ pub struct ObjectChange {
     /// and for a brush entity whose only changes are in its solids.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub details: Vec<Detail>,
+}
+
+impl ObjectChange {
+    /// Where the object is: a point entity's origin, else the middle of its
+    /// bounds. The new place for changed objects, the old one for removed
+    /// objects.
+    pub fn position(&self) -> Option<[f64; 3]> {
+        self.origin
+            .or_else(|| self.bounds.as_ref().map(Bounds::center))
+    }
 }
 
 /// A connection (entity output) in readable parts.

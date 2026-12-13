@@ -144,17 +144,18 @@ Shows what changed between two versions, object by object for maps:
 ```
 mapsrc/cave.vmf (changed)
   ~ map settings: skyname sky_day01_01 -> sky_night
-  ~ solid 23: moved +64 X
-  ~ solid 24: material TOOLS/TOOLSNODRAW -> DEV/DEV_MEASUREGENERIC01B on 2 sides
-  + solid 45, (0 0 0) to (128 64 32)
-  - solid 12, (256 0 0) to (320 64 64)
-  ~ entity 7 func_door 'door_spawn': speed 100 -> 150; new output OnFullyOpen > relay.Trigger
-      ~ solid 8: moved +16 Z
+  ~ solid 23: moved +64 X from (0 0 32) to (64 0 32)
+  ~ solid 24 at (128 0 32): material TOOLS/TOOLSNODRAW -> DEV/DEV_MEASUREGENERIC01B on 2 sides
+  ~ solid 25 at (-96 160 48): resized from 64 x 64 x 64 to 64 x 64 x 96
+  + solid 45 at (64 32 16), size 128 x 64 x 32
+  - solid 12 at (288 32 32), size 64 x 64 x 64
+  ~ entity 7 func_door 'door_spawn' at (0 256 64): speed 100 -> 150; new output OnFullyOpen > relay.Trigger
+      ~ solid 8: moved +16 Z from (0 256 48) to (0 256 64)
   - entity 9 ambient_generic 'alarm' at (64 -64 32)
 materials/cave/rock.vtf (new, asset)
 ```
 
-`+` is added (green in a terminal), `-` removed (red), `~` changed (yellow). Solids of a brush entity are listed under it. With `--json` the result is printed in the [diff JSON format](diff-json.md).
+`+` is added (green in a terminal), `-` removed (red), `~` changed (yellow). Solids of a brush entity are listed under it. Coordinates are Hammer world units: the origin of a point entity, else the middle of the brush or brush entity (for a removed object, where it was). A moved object shows where it was and where it is now. With `--json` the result is printed in the [diff JSON format](diff-json.md).
 
 With `--vmf <file>`, gitvmf writes a map that opens in Hammer instead: the newer version with the changed objects in the visgroups `gitvmf_added`, `gitvmf_modified` and `gitvmf_removed`, colored green, yellow and red, and the removed objects copied back so they can be seen. When several maps changed, choose one with `--map <path>`.
 
@@ -176,7 +177,7 @@ entity 6 func_door 'door_main' in mapsrc/cave.vmf
 History
   + c1d3bdc  2026-12-12 21:03  Ana Mapper  Start project cave
   ~ 46a9acc  2026-12-12 21:05  Bo Mapper   Faster door
-      ~ entity 6 func_door 'door_main': speed 100 -> 150
+      ~ entity 6 func_door 'door_main' at (0 256 64): speed 100 -> 150
 
 Keyvalues
   classname   func_door  c1d3bdc  2026-12-12 21:03  Ana Mapper

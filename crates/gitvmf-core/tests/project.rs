@@ -357,7 +357,7 @@ fn save_log_show_and_compare() {
         .collect();
     assert_eq!(
         lines,
-        ["~ entity 6 func_door 'door_main': speed 100 -> 150"]
+        ["~ entity 6 func_door 'door_main' at (0 256 64): speed 100 -> 150"]
     );
 
     let saved = project.save(&sandbox.session, None).unwrap();

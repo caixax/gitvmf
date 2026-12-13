@@ -35,7 +35,7 @@ Mappers who work on the same map have no good way to track changes, work togethe
 
 ## Features
 
-- **Changes object by object**: "entity 6 func_door 'door_main': speed 150 -> 175", "solid 1234 moved +64 X", material changes per side, outputs, visgroups. Opening and saving a map in Hammer without edits is not a change.
+- **Changes object by object**: "entity 6 func_door 'door_main': speed 150 -> 175", "solid 1234: moved +64 X from (0 0 32) to (64 0 32)", material changes per side, outputs, visgroups. Opening and saving a map in Hammer without edits is not a change.
 - **Visual diffs in Hammer**: a generated map with added, changed and removed objects in their own visgroups.
 - **Merges that keep maps valid**: branches, pulls and snapshots merge per object, renumber colliding ids, combine different keyvalues of the same entity, and put real conflicts in visgroups to resolve in Hammer. Never text conflict markers.
 - **History, branches, tags and blame** per entity and per brush.

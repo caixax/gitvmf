@@ -3,8 +3,8 @@ source: crates/gitvmf-core/tests/diff.rs
 expression: text(&diff)
 ---
 ~ map settings: skyname sky_gitvmf_test -> sky_gitvmf_night
-~ solid 2: moved +64 X
-~ solid 3: material gitvmf_test/floor_tiles -> GITVMF_TEST/GRASS on side 11; texture alignment changed on side 7
-~ solid 6: shape changed, now (-128 128 0) to (-64 192 96); editor color 0 100 0 -> 255 0 0
-+ solid 30, (-128 384 0) to (-64 448 64)
-- solid 4, (192 192 0) to (256 256 64)
+~ solid 2: moved +64 X from (0 0 -8) to (64 0 -8)
+~ solid 3 at (64 32 32): material gitvmf_test/floor_tiles -> GITVMF_TEST/GRASS on side 11; texture alignment changed on side 7
+~ solid 6 at (-96 160 48): resized from 64 x 64 x 64 to 64 x 64 x 96; editor color 0 100 0 -> 255 0 0
++ solid 30 at (-96 416 32), size 64 x 64 x 64
+- solid 4 at (224 224 32), size 64 x 64 x 64

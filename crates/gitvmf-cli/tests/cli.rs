@@ -430,8 +430,8 @@ fn edits_are_described_saved_and_shown() {
     assert_success(&output);
     let expected = "\
 mapsrc/cave.vmf (changed)
-  ~ entity 3 light: moved -32 X
-  ~ entity 6 func_door 'door_main': speed 100 -> 150
+  ~ entity 3 light: moved -32 X from (0 0 192) to (-32 0 192)
+  ~ entity 6 func_door 'door_main' at (0 256 64): speed 100 -> 150
 ";
     assert_eq!(stdout(&output), expected);
 
@@ -473,7 +473,7 @@ mapsrc/cave.vmf (changed)
         "{shown}"
     );
     assert!(
-        shown.contains("  ~ entity 6 func_door 'door_main': speed 100 -> 150"),
+        shown.contains("  ~ entity 6 func_door 'door_main' at (0 256 64): speed 100 -> 150"),
         "{shown}"
     );
 
@@ -492,7 +492,7 @@ mapsrc/cave.vmf (changed)
     let diff = env.git(&["-C", "cave", "diff"]);
     assert!(diff.contains("gitvmf: mapsrc/cave.vmf"), "{diff}");
     assert!(
-        diff.contains("~ entity 4 func_button 'button_alarm': wait 3 -> 5"),
+        diff.contains("~ entity 4 func_button 'button_alarm' at (200 -8 64): wait 3 -> 5"),
         "{diff}"
     );
 }
@@ -581,7 +581,7 @@ fn branches_tags_and_blame() {
     );
     assert!(text.contains("Start project cave"), "{text}");
     assert!(
-        text.contains("      ~ entity 6 func_door 'door_main': speed 100 -> 150"),
+        text.contains("      ~ entity 6 func_door 'door_main' at (0 256 64): speed 100 -> 150"),
         "{text}"
     );
     let speed = text
