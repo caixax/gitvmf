@@ -400,6 +400,15 @@ impl Vcs for GitRepository {
     }
 
     fn commit(&self, message: &str, author: &Identity) -> Result<Revision, VcsError> {
+        self.commit_as(message, author, author)
+    }
+
+    fn commit_as(
+        &self,
+        message: &str,
+        author: &Identity,
+        committer: &Identity,
+    ) -> Result<Revision, VcsError> {
         let staged = self
             .git
             .command(&self.root)
@@ -414,8 +423,8 @@ impl Vcs for GitRepository {
             .command(&self.root)
             .env("GIT_AUTHOR_NAME", &author.name)
             .env("GIT_AUTHOR_EMAIL", &author.email)
-            .env("GIT_COMMITTER_NAME", &author.name)
-            .env("GIT_COMMITTER_EMAIL", &author.email)
+            .env("GIT_COMMITTER_NAME", &committer.name)
+            .env("GIT_COMMITTER_EMAIL", &committer.email)
             .args(["commit", "-q", "-m", message])
             .output()?;
         if !output.status.success() {

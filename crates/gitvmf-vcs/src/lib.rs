@@ -136,6 +136,15 @@ pub trait Vcs {
     /// Saves the staged files as a new version.
     fn commit(&self, message: &str, author: &Identity) -> Result<Revision, VcsError>;
 
+    /// Saves the staged files as a new version written by `author` and
+    /// recorded by `committer` (for example an imported snapshot).
+    fn commit_as(
+        &self,
+        message: &str,
+        author: &Identity,
+        committer: &Identity,
+    ) -> Result<Revision, VcsError>;
+
     /// Finds a version by id, abbreviated id, branch, tag or relative name
     /// such as `HEAD~1`.
     fn resolve(&self, spec: &str) -> Result<Revision, VcsError>;
