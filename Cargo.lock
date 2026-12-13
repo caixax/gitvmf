@@ -493,6 +493,7 @@ dependencies = [
  "gitvmf-vcs",
  "gitvmf-vmf",
  "insta",
+ "proptest",
  "serde",
  "serde_json",
  "sha2",
