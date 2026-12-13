@@ -1,0 +1,149 @@
+name: Release
+
+# Publishes a release of gitvmf. It only runs when started by hand from the
+# Actions tab (or with: gh workflow run release.yml -f version=x.y.z), never
+# on pushes. See docs/releases.md.
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version to publish; must match [workspace.package] version in Cargo.toml (for example 0.2.0)"
+        required: true
+        type: string
+      gui:
+        description: "Include the desktop application (portable zip and installer)"
+        required: false
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  check:
+    name: Check the version
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Check the version
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          if ! [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::\"$VERSION\" is not a version like 1.2.3"
+            exit 1
+          fi
+          cargo_version=$(sed -n '/^\[workspace.package\]/,/^\[/s/^version = "\(.*\)"/\1/p' Cargo.toml)
+          if [ "$cargo_version" != "$VERSION" ]; then
+            echo "::error::Cargo.toml has version $cargo_version: set version = \"$VERSION\" in [workspace.package], commit and push, then start the release again"
+            exit 1
+          fi
+          if git ls-remote --exit-code --tags origin "refs/tags/v$VERSION" >/dev/null; then
+            echo "::error::v$VERSION is already released"
+            exit 1
+          fi
+
+  windows:
+    name: Build for Windows
+    needs: check
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: Tests
+        run: cargo test --workspace --locked
+      - name: Build
+        run: cargo build --release --locked -p gitvmf-cli -p gitvmf-gui
+      - name: Package
+        shell: pwsh
+        env:
+          VERSION: ${{ inputs.version }}
+          GUI: ${{ inputs.gui }}
+        run: |
+          New-Item -ItemType Directory -Force dist | Out-Null
+          Copy-Item target/release/gitvmf.exe dist/
+          if ($env:GUI -eq 'true') {
+            $stage = New-Item -ItemType Directory -Force stage
+            Copy-Item target/release/gitvmf-gui.exe, target/release/gitvmf.exe, README.md $stage
+            Compress-Archive -Path "$stage/*" -DestinationPath dist/gitvmf-gui-portable.zip
+            $makensis = (Get-Command makensis -ErrorAction SilentlyContinue).Source
+            if (-not $makensis) {
+              choco install nsis -y --no-progress
+              $makensis = Join-Path ${env:ProgramFiles(x86)} 'NSIS\makensis.exe'
+            }
+            $output = Join-Path (Resolve-Path dist) 'gitvmf-gui-setup.exe'
+            & $makensis -V2 "-DVERSION=$env:VERSION" "-DSOURCE=$($stage.FullName)" "-DOUTPUT=$output" packaging/windows/installer.nsi
+            if ($LASTEXITCODE -ne 0) { exit 1 }
+          }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows
+          path: dist/*
+          if-no-files-found: error
+
+  linux:
+    name: Build for Linux
+    needs: check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: Tests
+        run: cargo test --workspace --locked
+      - name: Build
+        run: |
+          cargo build --release --locked -p gitvmf-cli
+          mkdir -p dist
+          cp target/release/gitvmf dist/gitvmf-linux-x64
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux
+          path: dist/*
+          if-no-files-found: error
+
+  publish:
+    name: Publish
+    needs: [windows, linux]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Write and sign the manifest
+        env:
+          VERSION: ${{ inputs.version }}
+          SIGNING_KEY: ${{ secrets.GITVMF_SIGNING_KEY }}
+        run: |
+          if [ -z "$SIGNING_KEY" ]; then
+            echo "::error::The GITVMF_SIGNING_KEY secret is missing: add the release signing key in the repository settings (see docs/releases.md)"
+            exit 1
+          fi
+          release="https://github.com/$GITHUB_REPOSITORY/releases"
+          bash scripts/release-manifest.sh "$VERSION" dist "$release/download/v$VERSION" "$release/tag/v$VERSION"
+          key=$(mktemp)
+          trap 'rm -f "$key"' EXIT
+          printf '%s\n' "$SIGNING_KEY" >"$key"
+          bash scripts/sign-manifest.sh dist/manifest.json "$key"
+      - name: Publish the release
+        env:
+          VERSION: ${{ inputs.version }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "v$VERSION" dist/* \
+            --target "$GITHUB_SHA" \
+            --title "gitvmf $VERSION" \
+            --generate-notes
