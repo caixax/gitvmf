@@ -12,6 +12,7 @@ use crate::config::AssetMode;
 use crate::diff::visual::visual_diff;
 use crate::diff::{MapDiff, diff_maps};
 use crate::normalize::{NormalizeOptions, strip_editor_state};
+use crate::scene::Scene;
 use crate::session::Session;
 
 /// The contents of a file in two versions, `None` where it does not exist.
@@ -258,6 +259,54 @@ impl Project {
         let (old, new) = (parse(old)?, parse(new)?);
         let diff = diff_maps(&old, &new);
         Ok((chosen.path.clone(), visual_diff(&old, &new, &diff)))
+    }
+
+    /// The 3D scene of one map between two versions (see
+    /// [`Project::compare`] for the defaults).
+    pub fn scene(
+        &self,
+        from: Option<&str>,
+        to: Option<&str>,
+        path: &str,
+    ) -> Result<Scene, ProjectError> {
+        let (from, to) = self.resolve_range(from, to)?;
+        self.scene_between(from.as_ref(), to.as_ref(), path)
+    }
+
+    /// The 3D scene of one map in a version, compared with the version
+    /// before it.
+    pub fn version_scene(&self, spec: &str, path: &str) -> Result<Scene, ProjectError> {
+        let revision = self.repo.resolve(spec)?;
+        let commit = self.repo.commit_info(&revision)?;
+        let parent = commit.parents.first().cloned();
+        self.scene_between(parent.as_ref(), Some(&revision), path)
+    }
+
+    fn scene_between(
+        &self,
+        from: Option<&Revision>,
+        to: Option<&Revision>,
+        path: &str,
+    ) -> Result<Scene, ProjectError> {
+        let change = FileChange {
+            path: path.to_owned(),
+            kind: gitvmf_vcs::ChangeKind::Modified,
+            from: None,
+        };
+        let (old, new) = self.map_versions(&change, from, to)?;
+        let options = self.normalize_options();
+        let parse = |bytes: Vec<u8>| -> Result<Document, ProjectError> {
+            let mut document = Document::parse(&bytes).map_err(|error| ProjectError::Io {
+                action: format!("read {path}"),
+                source: std::io::Error::other(error.to_string()),
+            })?;
+            strip_editor_state(&mut document, options);
+            Ok(document)
+        };
+        let old = old.map(parse).transpose()?;
+        let new = new.map(parse).transpose()?.unwrap_or_default();
+        let diff = diff_maps(old.as_ref().unwrap_or(&Document::new()), &new);
+        Ok(Scene::build(old.as_ref(), &new, &diff))
     }
 
     /// Saves every changed file except assets as a new version. Without a
