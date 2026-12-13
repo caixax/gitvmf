@@ -12,6 +12,7 @@
 pub mod deps;
 pub mod game;
 pub mod refs;
+pub mod vtf;
 
 use std::collections::{BTreeMap, VecDeque};
 use std::path::Path;
