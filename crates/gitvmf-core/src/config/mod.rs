@@ -16,7 +16,9 @@ pub use project::{
     AssetMode, AssetSettings, CompileProfile, CordonHandling, NormalizeSettings, PROJECT_FILE,
     ProjectConfig, ProjectSettings, new_project_file,
 };
-pub use user::{CONFIG_DIR_ENV, GameSettings, SteamSettings, USER_FILE, UserConfig, is_game_id};
+pub use user::{
+    CONFIG_DIR_ENV, GameSettings, SteamSettings, USER_FILE, UpdateSettings, UserConfig, is_game_id,
+};
 
 /// How serious a configuration problem is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize)]

@@ -34,6 +34,41 @@ pub struct UserConfig {
     /// Per game overrides from `[games.<id>]` sections.
     #[serde(default)]
     pub games: BTreeMap<String, GameSettings>,
+    /// The `[updates]` section.
+    #[serde(default, skip_serializing_if = "UpdateSettings::is_default")]
+    pub updates: UpdateSettings,
+}
+
+/// The `[updates]` section: checking for new versions of gitvmf.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct UpdateSettings {
+    /// Whether commands check for a new version (at most every few hours)
+    /// and offer to install it. `gitvmf update` works either way.
+    #[serde(default = "enabled")]
+    pub check: bool,
+    /// Where the release manifest is read, when not the official one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub url: Option<String>,
+}
+
+fn enabled() -> bool {
+    true
+}
+
+impl Default for UpdateSettings {
+    fn default() -> Self {
+        UpdateSettings {
+            check: true,
+            url: None,
+        }
+    }
+}
+
+impl UpdateSettings {
+    fn is_default(&self) -> bool {
+        *self == UpdateSettings::default()
+    }
 }
 
 /// The `[steam]` section.
