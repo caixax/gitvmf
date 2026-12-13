@@ -7,6 +7,7 @@ use serde::Serialize;
 use super::init::find_map_sources;
 use super::{Project, ProjectError, io_error};
 use crate::assets::game::GameFiles;
+use crate::assets::preview::TextureFinder;
 use crate::assets::{AssetScan, AssetStatus, LOCK_FILE, lock_text, parse_lock, scan};
 use crate::session::Session;
 
@@ -53,18 +54,27 @@ impl Project {
                 std::fs::read(self.root.join(&path)).map_err(io_error(format!("read {path}")))?;
             maps.push((path, bytes));
         }
+        let game = self.game_files(session);
+        Ok(scan(&self.root, &maps, game.as_ref()))
+    }
+
+    /// The files of the project's game, when it is installed.
+    fn game_files(&self, session: &Session) -> Option<GameFiles> {
         let game = session
             .environment()
             .game(&self.config.project.game)
-            .filter(|game| game.is_installed())
-            .and_then(|game| {
-                let game_dir = game.game_dir.as_deref()?;
-                Some(match game.engine_dir.as_deref() {
-                    Some(engine) => GameFiles::load_on(game_dir, engine),
-                    None => GameFiles::load(game_dir),
-                })
-            });
-        Ok(scan(&self.root, &maps, game.as_ref()))
+            .filter(|game| game.is_installed())?;
+        let game_dir = game.game_dir.as_deref()?;
+        Some(match game.engine_dir.as_deref() {
+            Some(engine) => GameFiles::load_on(game_dir, engine),
+            None => GameFiles::load(game_dir),
+        })
+    }
+
+    /// Reads material pictures from the project folder and the game. Loading
+    /// the game's archive lists takes a moment, so keep the finder.
+    pub fn texture_finder(&self, session: &Session) -> TextureFinder {
+        TextureFinder::new(&self.root, self.game_files(session))
     }
 
     /// Writes `gitvmf.lock` for a scan. Returns whether it changed.

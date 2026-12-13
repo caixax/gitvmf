@@ -11,6 +11,7 @@
 
 pub mod deps;
 pub mod game;
+pub mod preview;
 pub mod refs;
 pub mod vtf;
 
