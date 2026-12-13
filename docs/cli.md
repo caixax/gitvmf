@@ -224,11 +224,14 @@ A tag is a lasting name for one version, such as `v1.0` for a release or `playte
 ```
 gitvmf assets [check] [--json]
 gitvmf assets scan [--json]
+gitvmf assets pull [--json]
 ```
 
 Finds every material, texture, model and sound the maps need and tells custom, stock and missing ones apart (see [assets.md](assets.md)).
 
 `scan` writes `gitvmf.lock` and prints how many assets of each kind were found, then the missing ones with what needs them. `check` (the default) changes nothing: it lists missing assets, custom assets that changed since `gitvmf.lock` was written or are not in it yet, and lock entries no map needs anymore, and fails (exit code 1) when something is missing or the lock is out of date. Both warn when the game is not installed, since stock assets cannot be recognized then. With `--json`, `scan` prints every asset and `check` prints the lists.
+
+`pull` downloads the custom assets stored with Git LFS for the current version (`lfs` asset mode only; in `local` mode the assets are not on the server), then checks them like `check`.
 
 ## `gitvmf compile`
 
@@ -257,6 +260,40 @@ Publishes a version of the maps. The version is three numbers such as `1.0.0`, o
 3. adds a section to `CHANGELOG.md` with the date and one line per version saved since the previous release (`- Faster door (46a9acc)`), and saves it as `Release v<version>`,
 4. tags that version `v<version>`, with the changelog section as message,
 5. writes `releases/<title>_v<version>.zip` with the compiled maps under `maps/` and, with `--readme`, the readme as `README.txt`. The `releases` folder is never saved in history.
+
+## `gitvmf remote`
+
+```
+gitvmf remote [list] [--json]
+gitvmf remote add <address> [--name <name>]
+gitvmf remote remove <name>
+```
+
+Lists, adds and removes remotes: copies of the project on a server (see [remotes.md](remotes.md)). The name defaults to `origin`. Removing a remote does not touch the copy on the server.
+
+## `gitvmf push`
+
+```
+gitvmf push [--remote <name>] [--json]
+```
+
+Sends the saved versions of the current branch, and the tags of those versions, to a remote: the one given, the one the branch used last, `origin`, or the only remote. It says when the remote already had everything, which files were not sent because they are not saved, and that custom assets stay on this computer in `local` asset mode. When the remote has versions this project does not have, push is refused: run `gitvmf pull` first.
+
+## `gitvmf pull`
+
+```
+gitvmf pull [--remote <name>] [--json]
+```
+
+Takes the new versions of the current branch from a remote and merges them, maps object by object, exactly like `gitvmf merge` (same output, conflicts and exit code 1 when decisions are needed). It is refused while files have unsaved changes. In `lfs` asset mode the new assets are downloaded too.
+
+## `gitvmf clone`
+
+```
+gitvmf clone <address> [<folder>]
+```
+
+Copies a project from a server into a new or empty folder (default: the last part of the address without `.git`), registers the gitvmf drivers and, in `lfs` asset mode, downloads the custom assets. It says how many custom assets the maps need that are not on this computer.
 
 ## `gitvmf export`
 

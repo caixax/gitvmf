@@ -2,7 +2,7 @@
 
 Version control for Source engine map projects made with Hammer.
 
-> **Status: early development.** The command line tool can create projects, save versions, list and show them, and describe map changes object by object (with a visual diff map for Hammer). Opening and saving a map in Hammer without edits is not a change. Branches, tags, a per-object blame and asset tracking (stock or custom content, gitvmf.lock, local or Git LFS storage) are in place too. Maps compile with the game tools (leaks and missing content reported, custom assets packed) and releases are tagged with a changelog and an archive. Branches merge object by object, with conflicts kept in visgroups to resolve in Hammer, and helpers without the project history can send their work back as a snapshot file that is merged the same way. Remotes and the desktop application come next.
+> **Status: early development.** The command line tool can create projects, save versions, list and show them, and describe map changes object by object (with a visual diff map for Hammer). Opening and saving a map in Hammer without edits is not a change. Branches, tags, a per-object blame and asset tracking (stock or custom content, gitvmf.lock, local or Git LFS storage) are in place too. Maps compile with the game tools (leaks and missing content reported, custom assets packed) and releases are tagged with a changelog and an archive. Branches merge object by object, with conflicts kept in visgroups to resolve in Hammer, and helpers without the project history can send their work back as a snapshot file that is merged the same way. Projects can be shared through GitHub, Forgejo or any git server with push, pull and clone, with assets through Git LFS. Automatic updates and the desktop application come next.
 
 ## Why
 
@@ -34,6 +34,10 @@ gitvmf merge lights              # merge a branch, object by object
 gitvmf export                    # zip the project for a helper
 gitvmf snapshot -m "New room"    # (helper) pack the changes into a .gvsnap file
 gitvmf import kz_cave_alex_3f2a9c1.gvsnap
+gitvmf remote add https://github.com/you/kz_cave.git
+gitvmf push                      # send your versions to the server
+gitvmf pull                      # take the others' work, merged object by object
+gitvmf clone https://github.com/you/kz_cave.git
 gitvmf assets scan               # find the materials, models and sounds the maps need
 gitvmf compile                   # vbsp, vvis and vrad with the fast profile
 gitvmf release 1.0.0            # compile, changelog, tag and archive
