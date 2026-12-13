@@ -319,6 +319,14 @@ gitvmf import <file.gvsnap> [--assets mine|theirs|both] [--json]
 
 Checks the snapshot, merges its maps object by object and saves the result as a version written by the snapshot author. It is refused while files have unsaved changes or when the snapshot was made from a version the project does not have. Assets changed on both sides stop the import unless `--assets` chooses: `mine`, `theirs`, or `both` (their materials and sounds are kept under a new name). With map conflicts (exit code 1), resolve them in Hammer and run `gitvmf save`.
 
+## `gitvmf update`
+
+```
+gitvmf update [--check]
+```
+
+Installs the latest version of gitvmf in place of the running program, after checking its signature and SHA-256 (see [releases.md](releases.md)). With `--check` it only says whether a new version exists. Besides this command, commands run by a person in a terminal check for a new version at most every 12 hours and ask whether to install it; after installing, the command runs again with the new version.
+
 ## `gitvmf config`
 
 ```

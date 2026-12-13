@@ -137,6 +137,8 @@ In TOML, single quotes keep backslashes as they are, which suits Windows paths. 
 | `games.<id>.vrad`     | path | The vrad executable. |
 | `games.<id>.bspzip`   | path | The bspzip executable. |
 | `games.<id>.game_exe` | path | The game program, used to build cubemaps. Detected in the game folder when not set. |
+| `updates.check`        | true or false | Whether commands check for a new version of gitvmf (at most every 12 hours) and offer to install it. Default `true`. See [releases.md](releases.md). |
+| `updates.url`          | text | Address of the release manifest, when not the official one. |
 
 Every path must be a full path. A configured tool whose file does not exist is kept and shown as "file not found" by `gitvmf config user`.
 

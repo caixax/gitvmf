@@ -15,3 +15,4 @@ Design notes and file format references. Documents are added as the features the
 | [id-references.md](id-references.md) | Ids that merges may change and the places that refer to them |
 | [gvsnap.md](gvsnap.md)               | Exports and the `.gvsnap` snapshot format, and how imports work |
 | [remotes.md](remotes.md)             | Working through GitHub, Forgejo or Gitea: push, pull, clone, sign-in, LFS |
+| [releases.md](releases.md)           | Release files, automatic updates and their verification, publishing a release |

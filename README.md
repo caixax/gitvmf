@@ -2,7 +2,7 @@
 
 Version control for Source engine map projects made with Hammer.
 
-> **Status: early development.** The command line tool can create projects, save versions, list and show them, and describe map changes object by object (with a visual diff map for Hammer). Opening and saving a map in Hammer without edits is not a change. Branches, tags, a per-object blame and asset tracking (stock or custom content, gitvmf.lock, local or Git LFS storage) are in place too. Maps compile with the game tools (leaks and missing content reported, custom assets packed) and releases are tagged with a changelog and an archive. Branches merge object by object, with conflicts kept in visgroups to resolve in Hammer, and helpers without the project history can send their work back as a snapshot file that is merged the same way. Projects can be shared through GitHub, Forgejo or any git server with push, pull and clone, with assets through Git LFS. Automatic updates and the desktop application come next.
+> **Status: early development.** The command line tool can create projects, save versions, list and show them, and describe map changes object by object (with a visual diff map for Hammer). Opening and saving a map in Hammer without edits is not a change. Branches, tags, a per-object blame and asset tracking (stock or custom content, gitvmf.lock, local or Git LFS storage) are in place too. Maps compile with the game tools (leaks and missing content reported, custom assets packed) and releases are tagged with a changelog and an archive. Branches merge object by object, with conflicts kept in visgroups to resolve in Hammer, and helpers without the project history can send their work back as a snapshot file that is merged the same way. Projects can be shared through GitHub, Forgejo or any git server with push, pull and clone, with assets through Git LFS. Releases are published by hand with a signed manifest, and the command line tool offers to update itself. The desktop application comes next.
 
 ## Why
 
@@ -47,6 +47,10 @@ gitvmf config user set name "Your Name"
 
 See [docs/cli.md](docs/cli.md) for every command and [docs/config.md](docs/config.md) for every setting.
 
+## Installing
+
+Download `gitvmf.exe` (Windows) or `gitvmf-linux-x64` (Linux) from the [releases page](https://github.com/caixax/gitvmf/releases) and put it in a folder on your `PATH`. gitvmf needs `git` (and `git-lfs` for projects that store assets with Git LFS). It offers to update itself when a new version is released; see [docs/releases.md](docs/releases.md).
+
 ## Building
 
 You need a recent stable [Rust](https://www.rust-lang.org/tools/install) toolchain and `git`.
@@ -67,6 +71,8 @@ The binaries end up in `target/release/`: `gitvmf` (command line) and `gitvmf-gu
 | `crates/gitvmf-cli`  | The `gitvmf` command line tool                             |
 | `crates/gitvmf-gui`  | The `gitvmf-gui` desktop application                       |
 | `docs/`              | Design notes and file format documentation                 |
+| `packaging/`         | Windows installer script (NSIS)                            |
+| `scripts/`           | Release manifest and signing scripts                       |
 
 ## Development
 
