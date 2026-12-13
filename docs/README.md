@@ -11,9 +11,10 @@ Design notes and file format references. Documents are added as the features the
 | [storage.md](storage.md)             | How maps are stored: editor state, git filters and drivers |
 | [diff-json.md](diff-json.md)         | The JSON format of differences between versions |
 | [assets.md](assets.md)               | Asset references, stock and custom content, gitvmf.lock, storage modes |
+| [merge.md](merge.md)                 | How maps are merged object by object and how conflicts are resolved |
+| [id-references.md](id-references.md) | Ids that merges may change and the places that refer to them |
 
 Planned:
 
-- `id-references.md`: keyvalues that refer to solid, side or entity ids, used when merges renumber ids.
 - `gvsnap.md`: the `.gvsnap` snapshot file format.
 - `remotes.md`: setting up GitHub and self-hosted Forgejo remotes.

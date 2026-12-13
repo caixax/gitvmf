@@ -200,6 +200,15 @@ A branch is a separate line of versions, for example to try a new layout without
 
 `delete` removes a branch other than the current one. When some of its versions are on no other branch, deleting would lose them, so it is refused unless `--force` is given.
 
+## `gitvmf merge`
+
+```
+gitvmf merge <branch> [--json]
+gitvmf merge --abort
+```
+
+Merges another branch into the current one, maps object by object (see [merge.md](merge.md)). It is refused while files have unsaved changes. For each map it prints the changes taken from the other branch, the objects that got new ids and the conflicts. Without conflicts the merge is saved right away as a new version. With conflicts (exit code 1) the merge stays open: resolve them in Hammer using the visgroups `gitvmf_conflict_ours` and `gitvmf_conflict_theirs`, then `gitvmf save`; `gitvmf merge --abort` gives up and puts the files back as they were.
+
 ## `gitvmf tag`
 
 ```
