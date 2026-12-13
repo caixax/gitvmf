@@ -26,7 +26,7 @@ gitvmf init [<folder>] [--title <title>] [--game <id>] [--map <path>]... [--json
 Creates a project in `<folder>` (default: the current folder, created if needed):
 
 1. writes `gitvmf.toml` with comments (see [config.md](config.md)),
-2. adds gitvmf's managed blocks to `.gitignore` (compiled maps, compiler output, autosaves) and `.gitattributes` (map sources stored byte for byte); lines outside the blocks are kept,
+2. adds gitvmf's managed blocks to `.gitignore` (compiled maps, compiler output, autosaves, releases and exports) and `.gitattributes` (map sources stored byte for byte); lines outside the blocks are kept,
 3. starts the history, or reuses the one already in the folder,
 4. saves the first version with those files and every `.vmf` file found (hidden and `autosave` folders are skipped).
 
@@ -257,6 +257,30 @@ Publishes a version of the maps. The version is three numbers such as `1.0.0`, o
 3. adds a section to `CHANGELOG.md` with the date and one line per version saved since the previous release (`- Faster door (46a9acc)`), and saves it as `Release v<version>`,
 4. tags that version `v<version>`, with the changelog section as message,
 5. writes `releases/<title>_v<version>.zip` with the compiled maps under `maps/` and, with `--readme`, the readme as `README.txt`. The `releases` folder is never saved in history.
+
+## `gitvmf export`
+
+```
+gitvmf export [<version>] [--json]
+```
+
+Writes `exports/<title>_base_<id>.zip` with the project at a version (default: the last saved one), the custom assets on this computer that match `gitvmf.lock` and `gitvmf-base.json`. Send it to someone who helps without the project history: they unzip it, work in Hammer and make a snapshot in that folder. See [gvsnap.md](gvsnap.md).
+
+## `gitvmf snapshot`
+
+```
+gitvmf snapshot -m <message> [--from <version>] [--json]
+```
+
+Packs every file changed since the base version into `exports/<title>_<author>_<id>.gvsnap`, with a manifest. In a project the base is the last saved version (or `--from`); in an unzipped export it is the exported version. Prints the changed and deleted files.
+
+## `gitvmf import`
+
+```
+gitvmf import <file.gvsnap> [--assets mine|theirs|both] [--json]
+```
+
+Checks the snapshot, merges its maps object by object and saves the result as a version written by the snapshot author. It is refused while files have unsaved changes or when the snapshot was made from a version the project does not have. Assets changed on both sides stop the import unless `--assets` chooses: `mine`, `theirs`, or `both` (their materials and sounds are kept under a new name). With map conflicts (exit code 1), resolve them in Hammer and run `gitvmf save`.
 
 ## `gitvmf config`
 

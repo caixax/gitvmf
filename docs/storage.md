@@ -22,7 +22,7 @@ The removed editor state is not thrown away. It is remembered per map on each co
 `gitvmf init` and every later command make sure the project has this setup:
 
 - `.gitattributes` holds a block managed by gitvmf: `*.vmf -text filter=gitvmf diff=gitvmf merge=gitvmf`. Map sources are never converted between line endings, go through the gitvmf filter when stored and written, are compared with the gitvmf diff driver and merged object by object with the gitvmf merge driver (see [merge.md](merge.md)). Lines outside the block are left alone; an outdated block is replaced with a notice.
-- `.gitignore` holds a managed block that keeps compiled maps (`.bsp`), compiler output (`.lin`, `.prt`, `.log`), Hammer backups (`.vmx`) and autosaves out of history.
+- `.gitignore` holds a managed block that keeps compiled maps (`.bsp`), compiler output (`.lin`, `.prt`, `.log`), Hammer backups (`.vmx`), autosaves, and the `releases/` and `exports/` folders written by gitvmf out of history.
 - The repository settings (`.git/config`, which is never shared) register the drivers: `filter.gitvmf.clean`, `filter.gitvmf.smudge`, `diff.gitvmf.command` and `merge.gitvmf.driver`, all running the gitvmf program with its full path. Because these settings are not part of history, every gitvmf command checks them and fixes them when they are missing or point to a gitvmf that moved.
 
 The filters never lose data: if a map cannot be read, it is stored or written unchanged and a warning is printed. The filter is not marked as required, so a computer without gitvmf can still read the history (maps then simply come without editor state).

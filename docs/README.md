@@ -13,8 +13,8 @@ Design notes and file format references. Documents are added as the features the
 | [assets.md](assets.md)               | Asset references, stock and custom content, gitvmf.lock, storage modes |
 | [merge.md](merge.md)                 | How maps are merged object by object and how conflicts are resolved |
 | [id-references.md](id-references.md) | Ids that merges may change and the places that refer to them |
+| [gvsnap.md](gvsnap.md)               | Exports and the `.gvsnap` snapshot format, and how imports work |
 
 Planned:
 
-- `gvsnap.md`: the `.gvsnap` snapshot file format.
 - `remotes.md`: setting up GitHub and self-hosted Forgejo remotes.
