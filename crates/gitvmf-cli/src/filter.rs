@@ -30,6 +30,18 @@ enum FilterCommand {
         /// The map path, relative to the project.
         path: String,
     },
+    /// Merge three versions of a map (git merge driver arguments: base, ours,
+    /// theirs, path). The result replaces ours.
+    Merge {
+        /// The common ancestor.
+        base: String,
+        /// Our version; the result is written here.
+        ours: String,
+        /// Their version.
+        theirs: String,
+        /// The map path.
+        path: String,
+    },
     /// Show the changes of a map (git external diff arguments).
     Diff {
         /// path old-file old-hex old-mode new-file new-hex new-mode
@@ -49,6 +61,12 @@ pub fn run(session: &Session, dir: &Path, args: FilterArgs) -> Result<()> {
             write_stdout(&filters::smudge(session, dir, &path, &input))
         }
         FilterCommand::Diff { args } => external_diff(dir, &args),
+        FilterCommand::Merge {
+            base,
+            ours,
+            theirs,
+            path,
+        } => merge(session, dir, [&base, &ours, &theirs], &path),
     }
 }
 
@@ -112,4 +130,25 @@ fn external_diff(dir: &Path, args: &[String]) -> Result<()> {
         }
     }
     Ok(())
+}
+
+/// Runs the object by object merge for git. Exits with code 1 when there
+/// are conflicts, so git keeps the merge open.
+fn merge(session: &Session, dir: &Path, files: [&String; 3], path: &str) -> Result<()> {
+    let read = |file: &String| {
+        std::fs::read(dir.join(file)).with_context(|| format!("cannot read {file}"))
+    };
+    let (base, ours, theirs) = (read(files[0])?, read(files[1])?, read(files[2])?);
+    let (merged, report) = filters::merge_driver(session, dir, path, &base, &ours, &theirs)
+        .map_err(|error| anyhow::anyhow!("cannot merge {path} object by object: {error}"))?;
+    std::fs::write(dir.join(files[1]), merged)
+        .with_context(|| format!("cannot write the merged {path}"))?;
+    if report.is_clean() {
+        return Ok(());
+    }
+    eprintln!(
+        "gitvmf: {path} has {} conflicts, kept in the visgroups gitvmf_conflict_ours and gitvmf_conflict_theirs",
+        report.conflicts.len()
+    );
+    std::process::exit(1);
 }

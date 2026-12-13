@@ -64,6 +64,8 @@ enum Command {
     Branch(refs::BranchArgs),
     /// List, create and delete tags (names for versions).
     Tag(refs::TagArgs),
+    /// Merge another branch into the current one, object by object.
+    Merge(refs::MergeArgs),
     /// Show or change user and project settings.
     Config(config::ConfigArgs),
     /// Commands git runs for gitvmf projects.
@@ -108,6 +110,7 @@ fn run(cli: Cli) -> Result<()> {
         Command::Blame(args) => blame::run(&session, &dir, args),
         Command::Branch(args) => refs::branch(&session, &dir, args),
         Command::Tag(args) => refs::tag(&session, &dir, args),
+        Command::Merge(args) => refs::merge(&session, &dir, args),
         Command::Filter(args) => filter::run(&session, &dir, args),
         Command::Config(args) => config::run(&session, &dir, args),
     }

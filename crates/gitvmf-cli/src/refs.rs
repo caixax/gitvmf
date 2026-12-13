@@ -194,3 +194,85 @@ pub fn tag(session: &Session, dir: &Path, args: TagArgs) -> Result<()> {
     }
     Ok(())
 }
+
+#[derive(Debug, Args)]
+pub struct MergeArgs {
+    /// The branch to merge into the current one.
+    #[arg(required_unless_present = "abort")]
+    branch: Option<String>,
+
+    /// Abandon an open merge and put the files back as they were.
+    #[arg(long, conflicts_with = "branch")]
+    abort: bool,
+
+    /// Print the result as JSON.
+    #[arg(long)]
+    json: bool,
+}
+
+pub fn merge(session: &Session, dir: &Path, args: MergeArgs) -> Result<()> {
+    let project = open(session, dir)?;
+    if args.abort {
+        project.abort_merge()?;
+        anstream::println!("The merge was abandoned; the files are back as they were.");
+        return Ok(());
+    }
+    let branch = args.branch.unwrap_or_default();
+    let summary = project.merge(session, &branch)?;
+    if args.json {
+        crate::print_json(&summary)?;
+    } else if summary.up_to_date {
+        anstream::println!("Nothing to merge: {branch} has no versions this branch lacks.");
+    } else {
+        for map in &summary.maps {
+            let report = &map.report;
+            anstream::println!(
+                "{}: {} changes taken, {} renumbered, {} conflicts",
+                map.path,
+                report.taken,
+                report.renumbered.len(),
+                report.conflicts.len()
+            );
+            for renumbered in &report.renumbered {
+                anstream::println!(
+                    "  {}",
+                    paint(
+                        DIM,
+                        &format!(
+                            "{} got id {} (it was {})",
+                            renumbered.object, renumbered.to, renumbered.from
+                        )
+                    )
+                );
+            }
+            for conflict in &report.conflicts {
+                anstream::println!(
+                    "  {}",
+                    paint(
+                        crate::output::REMOVED,
+                        &format!("conflict: {}", conflict.object)
+                    )
+                );
+            }
+        }
+        match &summary.version {
+            Some(version) => {
+                anstream::println!("{} {branch} as version {version}.", paint(ADDED, "Merged"))
+            }
+            None => {
+                anstream::println!();
+                anstream::println!(
+                    "These files have conflicts: {}",
+                    summary.conflicts.join(", ")
+                );
+                anstream::println!(
+                    "Open the maps in Hammer: both versions of each conflicting object are there, in the visgroups gitvmf_conflict_ours and gitvmf_conflict_theirs. Keep one of each (and take them out of those visgroups), then run gitvmf save. To give up, run gitvmf merge --abort."
+                );
+            }
+        }
+    }
+    if summary.version.is_none() && !summary.up_to_date {
+        anyhow::bail!("the merge needs your decisions before it can be saved");
+    }
+    Ok(())
+}

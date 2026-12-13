@@ -758,3 +758,76 @@ fn a_leak_is_explained() {
     assert_eq!(output.status.code(), Some(1));
     assert!(stderr(&output).contains("Nothing was saved or tagged"));
 }
+
+#[test]
+fn branches_merge_object_by_object() {
+    let env = TestEnv::with_identity();
+    let map = project_with_map(&env);
+    let edit = |from: &str, to: &str| {
+        let text = fs::read_to_string(&map).unwrap().replacen(from, to, 1);
+        fs::write(&map, text).unwrap();
+    };
+    assert_success(&env.gitvmf(&["-C", "cave", "branch", "new", "lights", "--switch"]));
+    edit("\"wait\" \"-1\"", "\"wait\" \"8\"");
+    assert_success(&env.gitvmf(&["-C", "cave", "save", "-m", "Door waits"]));
+    assert_success(&env.gitvmf(&["-C", "cave", "branch", "switch", "main"]));
+    edit("\"speed\" \"100\"", "\"speed\" \"150\"");
+    assert_success(&env.gitvmf(&["-C", "cave", "save", "-m", "Faster door"]));
+
+    // Different keys of the same door: merged without conflicts.
+    let output = env.gitvmf(&["-C", "cave", "merge", "lights"]);
+    assert_success(&output);
+    assert!(
+        stdout(&output).contains("Merged lights"),
+        "{}",
+        stdout(&output)
+    );
+    let text = fs::read_to_string(&map).unwrap();
+    assert!(text.contains("\"speed\" \"150\"") && text.contains("\"wait\" \"8\""));
+    let log = stdout(&env.gitvmf(&["-C", "cave", "log", "-n", "1"]));
+    assert!(log.contains("Merge branch 'lights'"), "{log}");
+
+    // The same key on both sides: a conflict kept in visgroups.
+    assert_success(&env.gitvmf(&["-C", "cave", "branch", "switch", "lights"]));
+    edit("\"lip\" \"4\"", "\"lip\" \"16\"");
+    assert_success(&env.gitvmf(&["-C", "cave", "save", "-m", "Lip 16"]));
+    assert_success(&env.gitvmf(&["-C", "cave", "branch", "switch", "main"]));
+    edit("\"lip\" \"4\"", "\"lip\" \"2\"");
+    assert_success(&env.gitvmf(&["-C", "cave", "save", "-m", "Lip 2"]));
+    let output = env.gitvmf(&["-C", "cave", "merge", "lights"]);
+    assert_eq!(output.status.code(), Some(1), "{}", stdout(&output));
+    let text = stdout(&output);
+    assert!(
+        text.contains("conflict: entity 6 func_door 'door_main'"),
+        "{text}"
+    );
+    let merged = fs::read_to_string(&map).unwrap();
+    assert!(merged.contains("gitvmf_conflict_ours") && merged.contains("gitvmf_conflict_theirs"));
+    assert!(merged.contains("\"lip\" \"2\"") && merged.contains("\"lip\" \"16\""));
+    assert!(!merged.contains("<<<<<<<"));
+    let status = stdout(&env.gitvmf(&["-C", "cave", "status"]));
+    assert!(status.contains("conflict  mapsrc/cave.vmf"), "{status}");
+    assert!(status.contains("a merge is open"), "{status}");
+    // Saving finishes the merge with the merge message.
+    let output = env.gitvmf(&["-C", "cave", "save"]);
+    assert_success(&output);
+    assert!(
+        stdout(&output).contains("Merge branch 'lights'"),
+        "{}",
+        stdout(&output)
+    );
+
+    // An open merge can be abandoned.
+    assert_success(&env.gitvmf(&["-C", "cave", "branch", "switch", "lights"]));
+    edit("\"lip\" \"16\"", "\"lip\" \"32\"");
+    assert_success(&env.gitvmf(&["-C", "cave", "save", "-m", "Lip 32"]));
+    assert_success(&env.gitvmf(&["-C", "cave", "branch", "switch", "main"]));
+    let before = fs::read(&map).unwrap();
+    edit("\"speed\" \"150\"", "\"speed\" \"175\"");
+    assert_success(&env.gitvmf(&["-C", "cave", "save", "-m", "Speed 175"]));
+    let saved = fs::read(&map).unwrap();
+    let _ = env.gitvmf(&["-C", "cave", "merge", "lights"]);
+    assert_success(&env.gitvmf(&["-C", "cave", "merge", "--abort"]));
+    assert_eq!(fs::read(&map).unwrap(), saved);
+    assert_ne!(before, saved);
+}
