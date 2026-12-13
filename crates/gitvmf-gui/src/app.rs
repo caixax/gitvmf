@@ -68,6 +68,8 @@ pub enum Action {
         manual: bool,
     },
     InstallUpdate,
+    /// Asks for a game folder and adds it to the settings.
+    AddGame,
     SaveSettings {
         name: String,
         email: String,
@@ -623,6 +625,35 @@ impl App {
             }
             Action::CheckUpdates { manual } => self.check_updates(manual),
             Action::InstallUpdate => self.install_update(),
+            Action::AddGame => {
+                let Some(dir) =
+                    pick_folder("Choose the game folder, the one with gameinfo.txt")
+                else {
+                    return;
+                };
+                self.worker.spawn("Adding a game", move |session, _| {
+                    let result = dialogs::add_game(session, &dir);
+                    finish("Cannot add this game", result, |app, (id, name)| {
+                        if let Some(Dialog::NewProject {
+                            games,
+                            game,
+                            game_chosen,
+                            ..
+                        }) = &mut app.dialog
+                        {
+                            *games = None;
+                            *game = id;
+                            *game_chosen = true;
+                        } else {
+                            app.notice = Some((
+                                "Game added".to_owned(),
+                                format!("{name} can now be chosen for your projects."),
+                                None,
+                            ));
+                        }
+                    })
+                });
+            }
             Action::SaveSettings { name, email, check_updates, appearance } => {
                 self.set_appearance(appearance);
                 self.worker.spawn("Saving settings", move |session, _| {

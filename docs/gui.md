@@ -4,7 +4,7 @@
 
 ## Adding your maps
 
-Most projects already exist before gitvmf: a folder with VMF files, sometimes years of work, sometimes already under git. File, Add a map folder (or the first choice of the start screen) turns such a folder into a project without moving anything. The dialog shows the maps it found and whether the folder already has a git history, which is kept: gitvmf adds its versions on top. It guesses the game from where the folder is (for example a `mapsrc` folder inside the HL2DM install) and refuses folders that are already part of a project, offering to open that project instead.
+Most projects already exist before gitvmf: a folder with VMF files, sometimes years of work, sometimes already under git. File, Add a map folder (or the first choice of the start screen) turns such a folder into a project without moving anything. The dialog shows the maps it found and whether the folder already has a git history, which is kept: gitvmf adds its versions on top. It guesses the game from where the folder is (for example a `mapsrc` folder inside the HL2DM install) and refuses folders that are already part of a project, offering to open that project instead. Any Steam Source game or mod is listed on its own; a game that is not, such as a mod in another folder, is added with "Game not listed? Choose its folder" (or File > Options > Add a game) by choosing the folder with its `gameinfo.txt`.
 
 Opening a folder that is not a project yet (File, Open project), dropping a folder on the window, or starting `gitvmf-gui <folder>` opens the project when the folder is one, and offers to add the folder otherwise.
 

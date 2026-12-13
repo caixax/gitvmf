@@ -282,6 +282,7 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
                     | Action::CloneProject { .. }
                     | Action::Snapshot(_)
                     | Action::SaveSettings { .. }
+                    | Action::AddGame
                     | Action::DeleteBranch(_)
                     | Action::Merge(_)
             );
@@ -435,6 +436,13 @@ fn body(app: &App, dialog: &mut Dialog, ui: &mut Ui, busy: bool) -> Outcome {
                                 }
                             }
                         });
+                    if ui
+                        .link("Game not listed? Choose its folder")
+                        .on_hover_text("Any Source game or mod: the folder with gameinfo.txt")
+                        .clicked()
+                    {
+                        return run(Action::AddGame);
+                    }
                     if list.is_empty() {
                         widgets::muted(
                             ui,
@@ -679,6 +687,15 @@ fn body(app: &App, dialog: &mut Dialog, ui: &mut Ui, busy: bool) -> Outcome {
                 ui.radio_value(appearance, Appearance::Dark, "Dark");
             });
             ui.add_space(6.0);
+            ui.label(egui::RichText::new("Games").font(theme::strong(12.0)));
+            widgets::muted(
+                ui,
+                "Steam games and mods are found on their own. Add any other Source game or mod by its folder.",
+            );
+            if ui.button("Add a game...").clicked() {
+                return run(Action::AddGame);
+            }
+            ui.add_space(6.0);
             ui.checkbox(
                 check_updates,
                 "Check for new versions of gitvmf when it starts",
@@ -709,6 +726,53 @@ fn body(app: &App, dialog: &mut Dialog, ui: &mut Ui, busy: bool) -> Outcome {
             if close { Outcome::Close } else { Outcome::Keep }
         }
     }
+}
+
+/// Adds the game in `dir` (the folder with gameinfo.txt) to `user.toml`,
+/// named after its folder. Returns its id and name.
+pub fn add_game(session: &Session, dir: &Path) -> Result<(String, String), String> {
+    if !dir.join("gameinfo.txt").is_file() {
+        return Err(format!(
+            "{} has no gameinfo.txt. Choose the folder of the game itself, for example the hl2mp folder inside Half-Life 2 Deathmatch.",
+            dir.display()
+        ));
+    }
+    let id = dir
+        .file_name()
+        .map(|name| name.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    if id.is_empty()
+        || !id
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '-' | '.'))
+    {
+        return Err(format!(
+            "The folder name '{id}' cannot be used as a game id: use letters, digits, '_', '-' or '.'."
+        ));
+    }
+    let name = gitvmf_core::detect::read_game_info(dir)
+        .name
+        .unwrap_or_else(|| id.clone());
+    let path = session
+        .user_config_path()
+        .map(Path::to_path_buf)
+        .or_else(UserConfig::default_path)
+        .ok_or("cannot find where the settings are kept")?;
+    let mut text = std::fs::read_to_string(&path).unwrap_or_default();
+    let check = |text: &str| UserConfig::from_toml(text).map(drop);
+    for (field, value) in [
+        ("game_dir", dir.to_string_lossy().into_owned()),
+        ("name", name.clone()),
+    ] {
+        text = set_value(&text, &format!("games.{id}.{field}"), &value, check)
+            .map_err(|error| error.to_string())?;
+    }
+    if let Some(parent) = path.parent() {
+        std::fs::create_dir_all(parent).map_err(|error| error.to_string())?;
+    }
+    std::fs::write(&path, text)
+        .map_err(|error| format!("cannot write {}: {error}", path.display()))?;
+    Ok((id, name))
 }
 
 /// Writes the options to `user.toml`.
