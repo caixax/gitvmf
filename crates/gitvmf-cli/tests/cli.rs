@@ -654,3 +654,107 @@ fn assets_scan_and_check() {
     let json: serde_json::Value = serde_json::from_str(&stdout(&output)).unwrap();
     assert_eq!(json["changed"][0], "materials/gitvmf_test/metal_door.vtf");
 }
+
+/// A stand-in compiler that prints `lines` and, when `writes_bsp`, creates
+/// `<last argument>.bsp` like vbsp does.
+fn fake_compiler(dir: &Path, name: &str, lines: &[&str], writes_bsp: bool) -> PathBuf {
+    fs::create_dir_all(dir).unwrap();
+    if cfg!(windows) {
+        let path = dir.join(format!("{name}.bat"));
+        let mut script = String::from("@echo off\r\n");
+        for line in lines {
+            script.push_str(&format!("echo {line}\r\n"));
+        }
+        if writes_bsp {
+            script.push_str(":next\r\nif \"%~1\"==\"\" goto done\r\nset last=%~1\r\nshift\r\ngoto next\r\n:done\r\necho bsp>\"%last%.bsp\"\r\n");
+        }
+        script.push_str("exit /b 0\r\n");
+        fs::write(&path, script).unwrap();
+        path
+    } else {
+        let path = dir.join(name);
+        let mut script = String::from("#!/bin/sh\n");
+        for line in lines {
+            script.push_str(&format!("echo '{line}'\n"));
+        }
+        if writes_bsp {
+            script.push_str("for last; do :; done\necho bsp > \"$last.bsp\"\n");
+        }
+        fs::write(&path, script).unwrap();
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            fs::set_permissions(&path, fs::Permissions::from_mode(0o755)).unwrap();
+        }
+        path
+    }
+}
+
+fn env_with_compilers(vbsp_lines: &[&str]) -> TestEnv {
+    let env = TestEnv::with_identity();
+    let tools = env.path("tools");
+    let game = env.path("game/hl2mp");
+    write(&game.join("gameinfo.txt"), "GameInfo { }");
+    let vbsp = fake_compiler(&tools, "vbsp", vbsp_lines, true);
+    let vvis = fake_compiler(&tools, "vvis", &["fake vvis"], false);
+    let vrad = fake_compiler(&tools, "vrad", &["fake vrad"], false);
+    env.write_user_toml(&format!(
+        "name = \"Test Mapper\"\nemail = \"mapper@example.com\"\n[games.hl2mp]\ngame_dir = '{}'\nvbsp = '{}'\nvvis = '{}'\nvrad = '{}'\n",
+        game.display(),
+        vbsp.display(),
+        vvis.display(),
+        vrad.display()
+    ));
+    env
+}
+
+#[test]
+fn compile_and_release() {
+    let env = env_with_compilers(&["fake vbsp"]);
+    project_with_map(&env);
+    let output = env.gitvmf(&["-C", "cave", "compile"]);
+    assert_success(&output);
+    let text = stdout(&output);
+    assert!(text.contains("== vbsp mapsrc/cave.vmf"), "{text}");
+    assert!(text.contains("fake vvis"), "{text}");
+    assert!(text.contains("OK mapsrc/cave.vmf -> "), "{text}");
+    let output = env.gitvmf(&["-C", "cave", "compile", "--quiet"]);
+    assert!(!stdout(&output).contains("fake vvis"));
+
+    write(&env.path("cave/notes.txt"), "Play on hard.");
+    assert_success(&env.gitvmf(&["-C", "cave", "save", "-m", "Notes"]));
+    let output = env.gitvmf(&[
+        "-C",
+        "cave",
+        "release",
+        "1.0.0",
+        "--readme",
+        "notes.txt",
+        "--quiet",
+    ]);
+    assert_success(&output);
+    let text = stdout(&output);
+    assert!(text.contains("Released v1.0.0"), "{text}");
+    assert!(text.contains("## v1.0.0 ("), "{text}");
+    assert!(text.contains("- Notes ("), "{text}");
+    assert!(env.path("cave/releases/cave_v1.0.0.zip").is_file());
+    let tags = env.gitvmf(&["-C", "cave", "tag"]);
+    assert!(stdout(&tags).starts_with("v1.0.0"));
+}
+
+#[test]
+fn a_leak_is_explained() {
+    let env = env_with_compilers(&["**** leaked ****"]);
+    project_with_map(&env);
+    let output = env.gitvmf(&["-C", "cave", "compile", "--quiet"]);
+    assert_eq!(output.status.code(), Some(1));
+    let text = stdout(&output);
+    assert!(
+        text.contains("LEAK mapsrc/cave.vmf: the map is not sealed"),
+        "{text}"
+    );
+    assert!(text.contains("Load Pointfile"), "{text}");
+    let output = env.gitvmf(&["-C", "cave", "release", "1.0.0", "--quiet"]);
+    assert_eq!(output.status.code(), Some(1));
+    assert!(stderr(&output).contains("Nothing was saved or tagged"));
+}
