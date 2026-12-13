@@ -4,13 +4,15 @@
 //!
 //! Unchanged objects keep only their faces that are not tool textures
 //! (`tools/...`), so the sky shell and nodraw faces do not hide the changes.
-//! Point entities are drawn as small boxes around their origin.
+//! Point entities are drawn as small boxes around their origin. Objects
+//! that moved or changed shape are also drawn where they were, marked
+//! [`Status::Before`].
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use gitvmf_vmf::{Document, Entity, Solid, Vec3};
 
-use crate::diff::{ChangeType, MapDiff, ObjectKind};
+use crate::diff::{ChangeType, Detail, MapDiff, ObjectKind};
 
 /// Half the size of the box drawn for a point entity.
 const POINT_SIZE: f64 = 8.0;
@@ -26,6 +28,8 @@ pub enum Status {
     Removed,
     /// Changed.
     Modified,
+    /// Where a moved or reshaped object was, from the older map.
+    Before,
 }
 
 impl From<ChangeType> for Status {
@@ -83,7 +87,8 @@ pub struct Triangle {
 /// A map change ready to draw.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Scene {
-    /// Every object with at least one triangle. Changed objects come first.
+    /// Every object with at least one triangle: changed objects first,
+    /// then where moved objects were, then unchanged objects.
     pub objects: Vec<SceneObject>,
     /// Every triangle, grouped by object in the order of `objects`.
     pub triangles: Vec<Triangle>,
@@ -95,6 +100,7 @@ impl Scene {
     /// stripped, like for [`crate::diff::diff_maps`].
     pub fn build(old: Option<&Document>, new: &Document, diff: &MapDiff) -> Scene {
         let mut changes: HashMap<(bool, u64), Status> = HashMap::new();
+        let mut moved: HashSet<(bool, u64)> = HashSet::new();
         for object in &diff.objects {
             let is_entity = match object.kind {
                 ObjectKind::Solid => false,
@@ -102,8 +108,18 @@ impl Scene {
                 ObjectKind::Group => continue,
             };
             changes.insert((is_entity, object.id), object.change.into());
+            if object
+                .details
+                .iter()
+                .any(|detail| matches!(detail, Detail::Moved { .. } | Detail::Reshaped { .. }))
+            {
+                moved.insert((is_entity, object.id));
+            }
         }
-        let mut builder = Builder::default();
+        let mut builder = Builder {
+            moved,
+            ..Builder::default()
+        };
         builder.add_map(new, &changes, false);
         if let Some(old) = old {
             builder.add_map(old, &changes, true);
@@ -111,12 +127,14 @@ impl Scene {
         builder.finish()
     }
 
-    /// The objects whose status is not [`Status::Unchanged`].
+    /// The objects that were added, removed or changed.
     pub fn changed(&self) -> impl Iterator<Item = (usize, &SceneObject)> {
-        self.objects
-            .iter()
-            .enumerate()
-            .filter(|(_, object)| object.status != Status::Unchanged)
+        self.objects.iter().enumerate().filter(|(_, object)| {
+            matches!(
+                object.status,
+                Status::Added | Status::Removed | Status::Modified
+            )
+        })
     }
 
     /// The bounds of the changed objects, or of everything when nothing
@@ -144,10 +162,14 @@ impl Scene {
         let mut changed: Option<(usize, f32)> = None;
         let mut unchanged: Option<(usize, f32)> = None;
         for triangle in &self.triangles {
+            let status = self.objects[triangle.object].status;
+            if status == Status::Before {
+                continue;
+            }
             let Some(distance) = ray_triangle(origin, direction, &triangle.corners) else {
                 continue;
             };
-            let best = if self.objects[triangle.object].status == Status::Unchanged {
+            let best = if status == Status::Unchanged {
                 &mut unchanged
             } else {
                 &mut changed
@@ -195,21 +217,36 @@ fn ray_triangle(origin: [f32; 3], direction: [f32; 3], corners: &[[f32; 3]; 3]) 
 
 #[derive(Default)]
 struct Builder {
+    /// Objects that moved or changed shape, as (is entity, id).
+    moved: HashSet<(bool, u64)>,
     changed: Vec<(SceneObject, Vec<Triangle>)>,
+    before: Vec<(SceneObject, Vec<Triangle>)>,
     unchanged: Vec<(SceneObject, Vec<Triangle>)>,
 }
 
 impl Builder {
     /// Adds the objects of a map. For the older map only removed objects
-    /// are added.
+    /// are added, and where moved or reshaped objects were.
     fn add_map(&mut self, document: &Document, changes: &HashMap<(bool, u64), Status>, old: bool) {
+        let moved = self.moved.clone();
         let status_of = |is_entity: bool, id: u64| {
-            changes
+            let status = changes
                 .get(&(is_entity, id))
                 .copied()
-                .unwrap_or(Status::Unchanged)
+                .unwrap_or(Status::Unchanged);
+            if old && status == Status::Modified && moved.contains(&(is_entity, id)) {
+                Status::Before
+            } else {
+                status
+            }
         };
-        let wanted = |status: Status| (status == Status::Removed) == old;
+        let wanted = |status: Status| {
+            if old {
+                matches!(status, Status::Removed | Status::Before)
+            } else {
+                status != Status::Removed
+            }
+        };
         if let Some(world) = document.world() {
             for solid in world.solids() {
                 let Ok(id) = solid.id() else { continue };
@@ -341,16 +378,21 @@ impl Builder {
         if triangles.is_empty() {
             return;
         }
-        if object.status == Status::Unchanged {
-            self.unchanged.push((object, triangles));
-        } else {
-            self.changed.push((object, triangles));
+        match object.status {
+            Status::Unchanged => self.unchanged.push((object, triangles)),
+            Status::Before => self.before.push((object, triangles)),
+            _ => self.changed.push((object, triangles)),
         }
     }
 
     fn finish(self) -> Scene {
         let mut scene = Scene::default();
-        for (mut object, triangles) in self.changed.into_iter().chain(self.unchanged) {
+        let all = self
+            .changed
+            .into_iter()
+            .chain(self.before)
+            .chain(self.unchanged);
+        for (mut object, triangles) in all {
             let index = scene.objects.len();
             object.first = scene.triangles.len();
             object.count = triangles.len();
@@ -434,6 +476,7 @@ mod tests {
                 cube(2, 10, 0.0, "brick/wall"),
                 cube(3, 20, 100.0, "brick/wall"),
                 cube(4, 30, 200.0, "tools/toolsskybox"),
+                cube(6, 50, 400.0, "brick/wall"),
             ],
             light,
         );
@@ -442,6 +485,7 @@ mod tests {
                 cube(2, 10, 0.0, "concrete/floor"),
                 cube(4, 30, 200.0, "tools/toolsskybox"),
                 cube(5, 40, 300.0, "brick/wall"),
+                cube(6, 50, 464.0, "brick/wall"),
             ],
             light,
         );
@@ -458,19 +502,31 @@ mod tests {
         assert_eq!(status(3), Some(Status::Removed));
         assert_eq!(status(5), Some(Status::Added));
         assert_eq!(status(50), Some(Status::Unchanged));
+        // The moved cube is drawn where it is and, see-through, where it was.
+        assert_eq!(status(6), Some(Status::Modified));
+        let before: Vec<_> = scene
+            .objects
+            .iter()
+            .filter(|object| object.status == Status::Before)
+            .collect();
+        assert_eq!(before.len(), 1);
+        assert_eq!((before[0].id, before[0].min[0]), (6, 400.0));
+        assert_eq!(scene.changed().count(), 4);
         // The unchanged sky brush has only tool faces, so it is left out.
         assert_eq!(status(4), None);
         // Changed objects come first, each cube has 12 triangles.
         assert!(
-            scene.objects[..3]
+            scene.objects[..4]
                 .iter()
                 .all(|o| o.status != Status::Unchanged)
         );
-        assert!(scene.objects.iter().take(3).all(|o| o.count == 12));
-        assert_eq!(scene.triangles.len(), 12 * 4);
+        assert!(scene.objects.iter().all(|o| o.count == 12));
+        assert_eq!(scene.triangles.len(), 12 * 6);
 
         let (min, max) = scene.focus_bounds().unwrap();
-        assert_eq!((min[0], max[0]), (0.0, 364.0));
+        assert_eq!((min[0], max[0]), (0.0, 528.0));
+        // Where the cube was cannot be picked.
+        assert!(scene.pick([432.0, 32.0, 500.0], [0.0, 0.0, -1.0]).is_none());
 
         // A ray down onto the modified cube hits it at its top.
         let (index, distance) = scene.pick([32.0, 32.0, 500.0], [0.0, 0.0, -1.0]).unwrap();
