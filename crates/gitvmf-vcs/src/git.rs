@@ -8,7 +8,7 @@ use std::process::{Command, Output, Stdio};
 
 use crate::error::VcsError;
 use crate::status::{ChangeKind, FileChange, RepoStatus, parse_porcelain_v2};
-use crate::{Branch, Commit, Identity, MergeOutcome, Revision, Tag, Vcs};
+use crate::{Branch, Commit, Identity, MergeOutcome, Remote, Revision, Tag, Vcs};
 
 /// A git version such as 2.45.1.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -60,6 +60,7 @@ pub struct Git {
     program: OsString,
     env: Vec<(OsString, OsString)>,
     version: GitVersion,
+    prompts: bool,
 }
 
 /// Keeps git from opening a console window when called from the desktop
@@ -80,6 +81,7 @@ impl Git {
             program: OsString::from("git"),
             env,
             version: GitVersion::MINIMUM,
+            prompts: false,
         };
         let output = git
             .base_command()
@@ -170,18 +172,53 @@ impl Git {
         }
     }
 
+    /// Lets git and its credential helpers ask for a sign-in when talking
+    /// to servers. Only for programs run from an interactive terminal.
+    pub fn with_prompts(mut self, allow: bool) -> Git {
+        self.prompts = allow;
+        self
+    }
+
+    /// Clones `url` into `dir`, which must not exist or be empty.
+    pub fn clone_repository(&self, url: &str, dir: &Path) -> Result<GitRepository, VcsError> {
+        let output = self
+            .network_command(None)
+            .args(["clone", "-q", "--", url])
+            .arg(dir)
+            .output()?;
+        if !output.status.success() {
+            return Err(remote_failure("clone", url, dir, &output));
+        }
+        self.open(dir)
+    }
+
     fn base_command(&self) -> Command {
-        let mut command = Command::new(&self.program);
+        self.prepared(false)
+    }
+
+    /// A command that talks to servers: when prompts are allowed, it may
+    /// ask for a sign-in in the terminal.
+    fn network_command(&self, dir: Option<&Path>) -> Command {
+        let mut command = self.prepared(self.prompts);
+        if let Some(dir) = dir {
+            command.arg("-C").arg(dir);
+        }
         command
-            .env("LC_ALL", "C")
-            .env("LANG", "C")
-            .env("GIT_TERMINAL_PROMPT", "0")
-            .stdin(Stdio::null());
+    }
+
+    fn prepared(&self, prompts: bool) -> Command {
+        let mut command = Command::new(&self.program);
+        command.env("LC_ALL", "C").env("LANG", "C");
+        if prompts {
+            command.stdin(Stdio::inherit());
+        } else {
+            command.env("GIT_TERMINAL_PROMPT", "0").stdin(Stdio::null());
+        }
         for (key, value) in &self.env {
             command.env(key, value);
         }
         #[cfg(windows)]
-        {
+        if !prompts {
             use std::os::windows::process::CommandExt;
             command.creation_flags(CREATE_NO_WINDOW);
         }
@@ -234,6 +271,82 @@ impl GitRepository {
     pub fn set_local_config(&self, key: &str, value: &str) -> Result<(), VcsError> {
         self.run("config", &["config", "--local", key, value])
             .map(drop)
+    }
+
+    /// Downloads the Git LFS files of the current version and puts them in
+    /// place of their pointers (`git lfs pull`).
+    pub fn lfs_pull(&self) -> Result<(), VcsError> {
+        let output = self
+            .git
+            .network_command(Some(&self.root))
+            .args(["lfs", "pull"])
+            .output()?;
+        if output.status.success() {
+            Ok(())
+        } else {
+            Err(remote_failure(
+                "lfs",
+                "the Git LFS server",
+                &self.root,
+                &output,
+            ))
+        }
+    }
+
+    fn merge_target(
+        &self,
+        target: &str,
+        author: &Identity,
+        remote: Option<&str>,
+    ) -> Result<MergeOutcome, VcsError> {
+        let before = self.head()?;
+        let output = self
+            .git
+            .command(&self.root)
+            .env("GIT_AUTHOR_NAME", &author.name)
+            .env("GIT_AUTHOR_EMAIL", &author.email)
+            .env("GIT_COMMITTER_NAME", &author.name)
+            .env("GIT_COMMITTER_EMAIL", &author.email)
+            .args(["merge", "--no-edit", target])
+            .output()?;
+        let after = self.head()?;
+        if output.status.success() {
+            return Ok(MergeOutcome {
+                up_to_date: before == after,
+                revision: after,
+                conflicts: Vec::new(),
+            });
+        }
+        let conflicts = self.run("diff", &["diff", "--name-only", "-z", "--diff-filter=U"])?;
+        let conflicts: Vec<String> = String::from_utf8_lossy(&conflicts.stdout)
+            .split('\0')
+            .filter(|path| !path.is_empty())
+            .map(str::to_owned)
+            .collect();
+        if !conflicts.is_empty() {
+            return Ok(MergeOutcome {
+                revision: None,
+                conflicts,
+                up_to_date: false,
+            });
+        }
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        if stderr.contains("would be overwritten") {
+            let files = stderr
+                .lines()
+                .filter_map(|line| line.strip_prefix('\t'))
+                .map(|path| path.trim().to_owned())
+                .collect();
+            return Err(VcsError::WouldOverwrite { files });
+        }
+        if let Some(remote) = remote
+            && stderr.contains("unrelated histories")
+        {
+            return Err(VcsError::UnrelatedHistories {
+                remote: remote.to_owned(),
+            });
+        }
+        Err(failure("merge", &self.root, &output))
     }
 
     /// Enables Git LFS for this repository (`git lfs install --local`).
@@ -783,47 +896,7 @@ impl Vcs for GitRepository {
                 name: name.to_owned(),
             });
         }
-        let before = self.head()?;
-        let output = self
-            .git
-            .command(&self.root)
-            .env("GIT_AUTHOR_NAME", &author.name)
-            .env("GIT_AUTHOR_EMAIL", &author.email)
-            .env("GIT_COMMITTER_NAME", &author.name)
-            .env("GIT_COMMITTER_EMAIL", &author.email)
-            .args(["merge", "--no-edit", name])
-            .output()?;
-        let after = self.head()?;
-        if output.status.success() {
-            return Ok(MergeOutcome {
-                up_to_date: before == after,
-                revision: after,
-                conflicts: Vec::new(),
-            });
-        }
-        let conflicts = self.run("diff", &["diff", "--name-only", "-z", "--diff-filter=U"])?;
-        let conflicts: Vec<String> = String::from_utf8_lossy(&conflicts.stdout)
-            .split('\0')
-            .filter(|path| !path.is_empty())
-            .map(str::to_owned)
-            .collect();
-        if !conflicts.is_empty() {
-            return Ok(MergeOutcome {
-                revision: None,
-                conflicts,
-                up_to_date: false,
-            });
-        }
-        let stderr = String::from_utf8_lossy(&output.stderr);
-        if stderr.contains("would be overwritten") {
-            let files = stderr
-                .lines()
-                .filter_map(|line| line.strip_prefix('\t'))
-                .map(|path| path.trim().to_owned())
-                .collect();
-            return Err(VcsError::WouldOverwrite { files });
-        }
-        Err(failure("merge", &self.root, &output))
+        self.merge_target(name, author, None)
     }
 
     fn abort_merge(&self) -> Result<(), VcsError> {
@@ -843,6 +916,178 @@ impl Vcs for GitRepository {
             .to_owned();
         Ok(Some(summary))
     }
+
+    fn remotes(&self) -> Result<Vec<Remote>, VcsError> {
+        let output = self.run("remote", &["remote", "-v"])?;
+        let mut remotes: Vec<Remote> = Vec::new();
+        for line in String::from_utf8_lossy(&output.stdout).lines() {
+            let mut parts = line.split_whitespace();
+            if let (Some(name), Some(url)) = (parts.next(), parts.next())
+                && !remotes.iter().any(|remote| remote.name == name)
+            {
+                remotes.push(Remote {
+                    name: name.to_owned(),
+                    url: url.to_owned(),
+                });
+            }
+        }
+        Ok(remotes)
+    }
+
+    fn add_remote(&self, name: &str, url: &str) -> Result<(), VcsError> {
+        let full = format!("refs/remotes/{name}/x");
+        self.check_name("remote", &["check-ref-format", &full], name)?;
+        if self.remotes()?.iter().any(|remote| remote.name == name) {
+            return Err(VcsError::RemoteExists {
+                name: name.to_owned(),
+            });
+        }
+        self.run("remote", &["remote", "add", "--", name, url])
+            .map(drop)
+    }
+
+    fn remove_remote(&self, name: &str) -> Result<(), VcsError> {
+        if !self.remotes()?.iter().any(|remote| remote.name == name) {
+            return Err(VcsError::UnknownRemote {
+                name: name.to_owned(),
+            });
+        }
+        self.run("remote", &["remote", "remove", name]).map(drop)
+    }
+
+    fn upstream(&self, branch: &str) -> Result<Option<String>, VcsError> {
+        let key = format!("branch.{branch}.remote");
+        Ok(self
+            .local_config(&key)?
+            .into_iter()
+            .find(|(name, _)| *name == key)
+            .map(|(_, remote)| remote))
+    }
+
+    fn push(&self, remote: &str, branch: &str) -> Result<bool, VcsError> {
+        self.known_remote(remote)?;
+        let output = self
+            .git
+            .network_command(Some(&self.root))
+            .args(["push", "--follow-tags", "-u", remote])
+            .arg(format!("refs/heads/{branch}:refs/heads/{branch}"))
+            .output()?;
+        if !output.status.success() {
+            return Err(remote_failure("push", remote, &self.root, &output));
+        }
+        Ok(!String::from_utf8_lossy(&output.stderr).contains("Everything up-to-date"))
+    }
+
+    fn fetch(&self, remote: &str) -> Result<(), VcsError> {
+        self.known_remote(remote)?;
+        let output = self
+            .git
+            .network_command(Some(&self.root))
+            .args(["fetch", "-q", "--tags", remote])
+            .output()?;
+        if output.status.success() {
+            Ok(())
+        } else {
+            Err(remote_failure("fetch", remote, &self.root, &output))
+        }
+    }
+
+    fn merge_remote(
+        &self,
+        remote: &str,
+        branch: &str,
+        author: &Identity,
+    ) -> Result<MergeOutcome, VcsError> {
+        let tracking = format!("refs/remotes/{remote}/{branch}");
+        let known = self
+            .git
+            .command(&self.root)
+            .args(["show-ref", "--verify", "--quiet", &tracking])
+            .output()?
+            .status
+            .success();
+        if !known {
+            return Ok(MergeOutcome {
+                revision: self.head()?,
+                conflicts: Vec::new(),
+                up_to_date: true,
+            });
+        }
+        self.merge_target(&tracking, author, Some(remote))
+    }
+}
+
+impl GitRepository {
+    fn known_remote(&self, name: &str) -> Result<(), VcsError> {
+        if self.remotes()?.iter().any(|remote| remote.name == name) {
+            Ok(())
+        } else {
+            Err(VcsError::UnknownRemote {
+                name: name.to_owned(),
+            })
+        }
+    }
+}
+
+/// Turns a failed git process that talked to a server into an error,
+/// explaining sign-in, network and rejection problems in plain words.
+fn remote_failure(command: &str, remote: &str, dir: &Path, output: &Output) -> VcsError {
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    classify_remote_error(remote, &stderr).unwrap_or_else(|| failure(command, dir, output))
+}
+
+fn classify_remote_error(remote: &str, message: &str) -> Option<VcsError> {
+    const REJECTED: [&str; 3] = ["[rejected]", "non-fast-forward", "fetch first"];
+    const AUTHENTICATION: [&str; 11] = [
+        "Authentication failed",
+        "could not read Username",
+        "could not read Password",
+        "terminal prompts disabled",
+        "Permission denied (publickey",
+        "HTTP Basic: Access denied",
+        "Invalid username or password",
+        "returned error: 401",
+        "returned error: 403",
+        "Authorization error",
+        "Host key verification failed",
+    ];
+    const NOT_FOUND: [&str; 3] = [
+        "Repository not found",
+        "does not appear to be a git repository",
+        "returned error: 404",
+    ];
+    const NETWORK: [&str; 9] = [
+        "Could not resolve host",
+        "Failed to connect",
+        "Connection timed out",
+        "Connection refused",
+        "Could not connect",
+        "Network is unreachable",
+        "Operation timed out",
+        "unable to access",
+        "Could not read from remote repository",
+    ];
+    let has = |patterns: &[&str]| patterns.iter().any(|pattern| message.contains(pattern));
+    let remote = remote.to_owned();
+    if has(&REJECTED) {
+        return Some(VcsError::PushRejected { remote });
+    }
+    if has(&AUTHENTICATION) {
+        return Some(VcsError::AuthenticationFailed { remote });
+    }
+    if has(&NOT_FOUND) {
+        return Some(VcsError::RemoteNotFound { remote });
+    }
+    if has(&NETWORK) {
+        let detail = message
+            .lines()
+            .map(str::trim)
+            .find(|line| NETWORK.iter().any(|pattern| line.contains(pattern)))
+            .unwrap_or_default();
+        let detail = detail.trim_start_matches("fatal: ").to_owned();
+        return Some(VcsError::NetworkUnavailable { remote, detail });
+    }
+    None
 }
 
 /// Turns a failed git process into an error, recognizing the failures that
@@ -940,6 +1185,42 @@ fn native_path(path: &str) -> PathBuf {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn remote_errors_are_explained() {
+        let explain = |message: &str| classify_remote_error("origin", message);
+        assert!(matches!(
+            explain(
+                " ! [rejected]        main -> main (fetch first)\nerror: failed to push some refs"
+            ),
+            Some(VcsError::PushRejected { .. })
+        ));
+        assert!(matches!(
+            explain(
+                "fatal: could not read Username for 'https://github.com': terminal prompts disabled"
+            ),
+            Some(VcsError::AuthenticationFailed { .. })
+        ));
+        assert!(matches!(
+            explain(
+                "git@github.com: Permission denied (publickey).\nfatal: Could not read from remote repository."
+            ),
+            Some(VcsError::AuthenticationFailed { .. })
+        ));
+        assert!(matches!(
+            explain(
+                "remote: Repository not found.\nfatal: repository 'https://github.com/a/b.git/' not found"
+            ),
+            Some(VcsError::RemoteNotFound { .. })
+        ));
+        let Some(VcsError::NetworkUnavailable { detail, .. }) = explain(
+            "fatal: unable to access 'https://example.invalid/a.git/': Could not resolve host: example.invalid",
+        ) else {
+            panic!("not a network error");
+        };
+        assert!(detail.starts_with("unable to access"), "{detail}");
+        assert!(explain("fatal: something else").is_none());
+    }
 
     #[test]
     fn parses_git_versions() {

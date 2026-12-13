@@ -117,6 +117,15 @@ pub struct MergeOutcome {
     pub up_to_date: bool,
 }
 
+/// Another copy of the history, usually on a server.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Remote {
+    /// Its name in this project, such as `origin`.
+    pub name: String,
+    /// Its address.
+    pub url: String,
+}
+
 /// Operations on the history of one project.
 ///
 /// Paths are relative to [`Vcs::root`] and use `/` as separator.
@@ -211,4 +220,34 @@ pub trait Vcs {
 
     /// The message of an open merge, `None` when no merge is open.
     fn open_merge(&self) -> Result<Option<String>, VcsError>;
+
+    /// The remotes of this project.
+    fn remotes(&self) -> Result<Vec<Remote>, VcsError>;
+
+    /// Adds a remote.
+    fn add_remote(&self, name: &str, url: &str) -> Result<(), VcsError>;
+
+    /// Removes a remote.
+    fn remove_remote(&self, name: &str) -> Result<(), VcsError>;
+
+    /// The remote a branch was last sent to or taken from, if any.
+    fn upstream(&self, branch: &str) -> Result<Option<String>, VcsError>;
+
+    /// Sends a branch (and the tags of its versions) to a remote and
+    /// remembers the remote for the branch. Returns `false` when the remote
+    /// already had everything.
+    fn push(&self, remote: &str, branch: &str) -> Result<bool, VcsError>;
+
+    /// Downloads the versions and tags of a remote without changing files.
+    fn fetch(&self, remote: &str) -> Result<(), VcsError>;
+
+    /// Merges the copy of `branch` last fetched from `remote` into the
+    /// current branch, like [`Vcs::merge_branch`]. Nothing happens when the
+    /// remote does not have the branch.
+    fn merge_remote(
+        &self,
+        remote: &str,
+        branch: &str,
+        author: &Identity,
+    ) -> Result<MergeOutcome, VcsError>;
 }

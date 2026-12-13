@@ -97,6 +97,56 @@ pub enum VcsError {
         /// The files, relative to the project folder.
         files: Vec<String>,
     },
+    /// A remote name that is already used.
+    #[error("there is already a remote called \"{name}\"")]
+    RemoteExists {
+        /// The name.
+        name: String,
+    },
+    /// A remote name that does not exist.
+    #[error("there is no remote called \"{name}\"")]
+    UnknownRemote {
+        /// The name.
+        name: String,
+    },
+    /// The server refused the credentials, or none could be asked for.
+    #[error(
+        "{remote} refused the sign-in. Check that your account can use this project: over HTTPS sign in when asked (on GitHub use an access token as password), over SSH check that your SSH key is added to your account"
+    )]
+    AuthenticationFailed {
+        /// The remote, by name or address.
+        remote: String,
+    },
+    /// The server could not be reached.
+    #[error("cannot reach {remote} ({detail}): check the internet connection and the address")]
+    NetworkUnavailable {
+        /// The remote, by name or address.
+        remote: String,
+        /// What git reported.
+        detail: String,
+    },
+    /// There is no repository at the address, or it is hidden from the user.
+    #[error(
+        "{remote} has no project at that address, or your account cannot see it: check the address and that you have access"
+    )]
+    RemoteNotFound {
+        /// The remote, by name or address.
+        remote: String,
+    },
+    /// The remote has versions this project does not have.
+    #[error("{remote} has versions you do not have yet: run gitvmf pull, then push again")]
+    PushRejected {
+        /// The remote.
+        remote: String,
+    },
+    /// The histories have nothing in common.
+    #[error(
+        "{remote} holds a different project history, with nothing in common with this one. To work on it, use gitvmf clone in an empty folder"
+    )]
+    UnrelatedHistories {
+        /// The remote.
+        remote: String,
+    },
     /// A save was requested but nothing changed.
     #[error("there are no changes to save")]
     NothingToCommit,
