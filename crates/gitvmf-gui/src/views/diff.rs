@@ -1,7 +1,7 @@
 //! A file's changes: for maps, object by object.
 
 use eframe::egui::{self, Align2, CornerRadius, Frame, Margin, Sense, Ui, Vec2, pos2};
-use gitvmf_core::diff::{LineKind, render};
+use gitvmf_core::diff::{DiffLine, LineKind, format_point, render};
 use gitvmf_core::project::{ChangeKind, FileCategory, FileDiff};
 
 use crate::{icons, theme, widgets};
@@ -43,7 +43,7 @@ pub fn body(ui: &mut Ui, file: &FileDiff) {
                                     widgets::muted(ui, summary);
                                 });
                             for line in &lines {
-                                diff_line(ui, line.kind, line.indent, &line.text);
+                                diff_line(ui, line);
                             }
                         });
                 });
@@ -76,7 +76,8 @@ fn message(ui: &mut Ui, title: &str, text: &str) {
     widgets::empty_state(ui, title, text);
 }
 
-fn diff_line(ui: &mut Ui, kind: LineKind, indent: usize, text: &str) {
+fn diff_line(ui: &mut Ui, line: &DiffLine) {
+    let (kind, indent, text) = (line.kind, line.indent, line.text.as_str());
     let (background, gutter_fill, marker_color) = match kind {
         LineKind::Added => (
             theme::p().added_bg,
@@ -95,7 +96,9 @@ fn diff_line(ui: &mut Ui, kind: LineKind, indent: usize, text: &str) {
         ),
     };
     let gutter_width = 32.0;
-    let wrap_width = (ui.available_width() - gutter_width - 24.0 - indent as f32 * 18.0).max(120.0);
+    let copy_width = if line.position.is_some() { 100.0 } else { 0.0 };
+    let wrap_width =
+        (ui.available_width() - gutter_width - 24.0 - copy_width - indent as f32 * 18.0).max(120.0);
     let galley = ui.fonts_mut(|fonts| {
         fonts.layout(
             text.to_owned(),
@@ -119,4 +122,27 @@ fn diff_line(ui: &mut Ui, kind: LineKind, indent: usize, text: &str) {
     );
     let left = gutter.right() + 12.0 + indent as f32 * 18.0;
     painter.galley(pos2(left, rect.top() + 4.0), galley, theme::p().text);
+    if let Some(position) = line.position {
+        copy_button(ui, rect, &format_point(position));
+    }
+}
+
+/// A small button at the right of a line that copies `x y z`, ready for
+/// the Go to coordinates box of Hammer or `setpos` in the game console.
+fn copy_button(ui: &mut Ui, line: egui::Rect, coordinates: &str) {
+    let size = Vec2::new(88.0, 20.0);
+    let rect =
+        egui::Rect::from_min_size(pos2(line.right() - size.x - 10.0, line.top() + 2.0), size);
+    let button = egui::Button::new(
+        egui::RichText::new("Copy position")
+            .size(11.5)
+            .color(theme::p().text_muted),
+    )
+    .frame(ui.rect_contains_pointer(line));
+    let response = ui
+        .put(rect, button)
+        .on_hover_text(format!("Copy {coordinates} to the clipboard"));
+    if response.clicked() {
+        ui.ctx().copy_text(coordinates.to_owned());
+    }
 }
