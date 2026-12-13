@@ -100,11 +100,18 @@ const SDK_2013_SP: Provider = Provider {
     install_dir: "Source SDK Base 2013 Singleplayer",
 };
 
+const PORTAL_2: Provider = Provider {
+    app_id: 620,
+    install_dir: "Portal 2",
+};
+
 /// Folders, relative to a game install, searched for tools in order. 64-bit
 /// builds come first.
 pub const TOOL_DIRS: [&str; 3] = ["bin/x64", "bin/win64", "bin"];
 
-/// The games gitvmf finds without configuration. Others can be added in
+/// The games gitvmf knows by name, with the apps that provide their tools.
+/// Other Source games and mods in the Steam libraries are found too (see
+/// [`crate::detect::Environment`]), and any other can be added in
 /// `user.toml`.
 pub const KNOWN_GAMES: &[KnownGame] = &[
     KnownGame {
@@ -169,6 +176,167 @@ pub const KNOWN_GAMES: &[KnownGame] = &[
         app_id: 4000,
         install_dir: "GarrysMod",
         tool_providers: &[SDK_2013_MP],
+    },
+    KnownGame {
+        id: "episodic",
+        name: "Half-Life 2: Episode One",
+        app_id: 380,
+        install_dir: "Half-Life 2",
+        tool_providers: &[SDK_2013_SP],
+    },
+    KnownGame {
+        id: "ep2",
+        name: "Half-Life 2: Episode Two",
+        app_id: 420,
+        install_dir: "Half-Life 2",
+        tool_providers: &[SDK_2013_SP],
+    },
+    KnownGame {
+        id: "lostcoast",
+        name: "Half-Life 2: Lost Coast",
+        app_id: 340,
+        install_dir: "Half-Life 2",
+        tool_providers: &[SDK_2013_SP],
+    },
+    KnownGame {
+        id: "hl1",
+        name: "Half-Life: Source",
+        app_id: 280,
+        install_dir: "Half-Life 2",
+        tool_providers: &[SDK_2013_SP],
+    },
+    KnownGame {
+        id: "hl1mp",
+        name: "Half-Life Deathmatch: Source",
+        app_id: 360,
+        install_dir: "Half-Life 1 Source Deathmatch",
+        tool_providers: &[SDK_2013_MP],
+    },
+    KnownGame {
+        id: "left4dead",
+        name: "Left 4 Dead",
+        app_id: 500,
+        install_dir: "left 4 dead",
+        tool_providers: &[],
+    },
+    KnownGame {
+        id: "swarm",
+        name: "Alien Swarm",
+        app_id: 630,
+        install_dir: "Alien Swarm",
+        tool_providers: &[],
+    },
+    KnownGame {
+        id: "reactivedrop",
+        name: "Alien Swarm: Reactive Drop",
+        app_id: 563560,
+        install_dir: "Alien Swarm Reactive Drop",
+        tool_providers: &[],
+    },
+    KnownGame {
+        id: "bms",
+        name: "Black Mesa",
+        app_id: 362890,
+        install_dir: "Black Mesa",
+        tool_providers: &[],
+    },
+    KnownGame {
+        id: "momentum",
+        name: "Momentum Mod",
+        app_id: 669270,
+        install_dir: "Momentum Mod Playtest",
+        tool_providers: &[],
+    },
+    KnownGame {
+        id: "portal_stories",
+        name: "Portal Stories: Mel",
+        app_id: 317400,
+        install_dir: "Portal Stories Mel",
+        tool_providers: &[PORTAL_2],
+    },
+    KnownGame {
+        id: "portalreloaded",
+        name: "Portal Reloaded",
+        app_id: 1255980,
+        install_dir: "Portal Reloaded",
+        tool_providers: &[PORTAL_2],
+    },
+    KnownGame {
+        id: "synergy",
+        name: "Synergy",
+        app_id: 17520,
+        install_dir: "Synergy",
+        tool_providers: &[SDK_2013_MP],
+    },
+    KnownGame {
+        id: "fof",
+        name: "Fistful of Frags",
+        app_id: 265630,
+        install_dir: "Fistful of Frags",
+        tool_providers: &[SDK_2013_MP],
+    },
+    KnownGame {
+        id: "nmrih",
+        name: "No More Room in Hell",
+        app_id: 224260,
+        install_dir: "nmrih",
+        tool_providers: &[SDK_2013_MP],
+    },
+    KnownGame {
+        id: "zps",
+        name: "Zombie Panic! Source",
+        app_id: 17500,
+        install_dir: "Zombie Panic Source",
+        tool_providers: &[SDK_2013_MP],
+    },
+    KnownGame {
+        id: "pvkii",
+        name: "Pirates, Vikings and Knights II",
+        app_id: 17570,
+        install_dir: "Pirates, Vikings, and Knights II",
+        tool_providers: &[SDK_2013_MP],
+    },
+    KnownGame {
+        id: "insurgency",
+        name: "Insurgency",
+        app_id: 222880,
+        install_dir: "insurgency2",
+        tool_providers: &[],
+    },
+    KnownGame {
+        id: "doi",
+        name: "Day of Infamy",
+        app_id: 447820,
+        install_dir: "dayofinfamy",
+        tool_providers: &[],
+    },
+    KnownGame {
+        id: "neotokyosource",
+        name: "NEOTOKYO",
+        app_id: 244630,
+        install_dir: "NEOTOKYO",
+        tool_providers: &[SDK_2013_MP],
+    },
+    KnownGame {
+        id: "nucleardawn",
+        name: "Nuclear Dawn",
+        app_id: 17710,
+        install_dir: "Nuclear Dawn",
+        tool_providers: &[],
+    },
+    KnownGame {
+        id: "dinodday",
+        name: "Dino D-Day",
+        app_id: 70000,
+        install_dir: "Dino D-Day",
+        tool_providers: &[],
+    },
+    KnownGame {
+        id: "EZ2",
+        name: "Entropy : Zero 2",
+        app_id: 1583720,
+        install_dir: "EntropyZero2",
+        tool_providers: &[SDK_2013_SP],
     },
 ];
 
