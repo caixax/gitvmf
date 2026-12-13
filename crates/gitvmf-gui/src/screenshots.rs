@@ -45,21 +45,24 @@ fn screenshots() {
     let output = PathBuf::from(output);
     std::fs::create_dir_all(&output).unwrap();
     let shots = [
-        ("changes-light", Appearance::Light, Tab::Changes),
-        ("history-dark", Appearance::Dark, Tab::History),
-        ("assets-light", Appearance::Light, Tab::Assets),
-        ("changes-dark", Appearance::Dark, Tab::Changes),
+        ("changes-light", Appearance::Light, Tab::Changes, false),
+        ("history-dark", Appearance::Dark, Tab::History, false),
+        ("assets-light", Appearance::Light, Tab::Assets, false),
+        ("changes-dark", Appearance::Dark, Tab::Changes, false),
+        ("viewer-dark", Appearance::Dark, Tab::Changes, true),
     ];
-    for (name, appearance, tab) in shots {
+    for (name, appearance, tab, three_d) in shots {
         let start = PathBuf::from(&project);
         let mut harness = Harness::builder()
             .with_size(egui::vec2(1180.0, 740.0))
+            .wgpu()
             .build_eframe(move |cc| App::new(cc, Some(start)));
         harness.state_mut().gui.appearance = appearance;
         settle(&mut harness);
         {
             let app = harness.state_mut();
             app.tab = tab;
+            app.view.diff_3d = three_d;
             if tab == Tab::History
                 && let Some(project) = &app.project
                 && let Some(commit) = project.log.get(1)
@@ -78,6 +81,22 @@ fn screenshots() {
             project
                 .warnings
                 .retain(|warning| !warning.starts_with("gitvmf.exe was not found"));
+        }
+        if three_d {
+            // Select the added brush, as a click would.
+            let at = egui::pos2(720.0, 470.0);
+            harness.hover_at(at);
+            harness.run_steps(1);
+            for pressed in [true, false] {
+                harness.event(egui::Event::PointerButton {
+                    pos: at,
+                    button: egui::PointerButton::Primary,
+                    pressed,
+                    modifiers: egui::Modifiers::NONE,
+                });
+                harness.run_steps(1);
+            }
+            harness.hover_at(egui::pos2(-50.0, -50.0));
         }
         harness.run_steps(2);
         let image = harness.render().expect("render the window");
