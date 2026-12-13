@@ -185,7 +185,9 @@ impl Project {
 
         let mut reports = Vec::new();
         for map in maps {
-            let source = self.root.join(&map);
+            let source = map
+                .split('/')
+                .fold(self.root.clone(), |path, part| path.join(part));
             let base = without_extension(&source);
             let dir = source
                 .parent()

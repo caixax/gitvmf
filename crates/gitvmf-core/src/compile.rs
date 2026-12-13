@@ -86,6 +86,11 @@ pub fn analyze_line(line: &str) -> Option<IssueKind> {
     if lower.contains("**** leaked ****") {
         return Some(IssueKind::Leak);
     }
+    // The material system prints a count of what it missed when it closes;
+    // the misses themselves were reported already.
+    if lower.contains("m_missinglist") {
+        return None;
+    }
     let not_found = [
         "not found",
         "missing",
@@ -179,7 +184,13 @@ pub struct StepReport {
     /// Why it could not run, when it could not.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
+    /// The last lines it printed, which usually explain a failure.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub last_lines: Vec<String>,
 }
+
+/// How many of the last output lines a report keeps.
+const LAST_LINES: usize = 5;
 
 /// Runs one step, streaming its output, and reports how it went. A step
 /// fails when the program cannot start, ends with an error code or reports
@@ -204,6 +215,7 @@ pub fn run_step(
         seconds: 0.0,
         issues: Vec::new(),
         error: None,
+        last_lines: Vec::new(),
     };
     let mut process = Command::new(&command.program);
     process
@@ -256,6 +268,12 @@ pub fn run_step(
             step: command.step,
             line: &line,
         });
+        if !line.trim().is_empty() {
+            if report.last_lines.len() == LAST_LINES {
+                report.last_lines.remove(0);
+            }
+            report.last_lines.push(line.trim().to_owned());
+        }
         if let Some(kind) = analyze_line(&line) {
             report.issues.push(CompileIssue {
                 step: command.step,
@@ -316,6 +334,10 @@ mod tests {
         );
         assert_eq!(analyze_line("Warning: odd brush"), Some(IssueKind::Warning));
         assert_eq!(analyze_line("Processing areas...done (0)"), None);
+        assert_eq!(
+            analyze_line("CMaterialDict::Shutdown m_MissingList count: 4"),
+            None
+        );
         assert!(
             !CompileIssue {
                 step: Step::Vrad,
