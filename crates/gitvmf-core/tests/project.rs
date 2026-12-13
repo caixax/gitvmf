@@ -932,3 +932,152 @@ fn release_compiles_writes_the_changelog_tags_and_archives() {
         Err(ProjectError::Vcs(gitvmf_vcs::VcsError::TagExists { .. }))
     ));
 }
+
+#[test]
+fn export_snapshot_and_import() {
+    use gitvmf_core::snapshot::{AssetChoice, create_snapshot};
+
+    let sandbox = Sandbox::new(IDENTITY);
+    let root = sandbox.path("cave");
+    let map = root.join("mapsrc/cave.vmf");
+    write(&map, &fixture_text("entities.vmf"));
+    let vmt = "materials/gitvmf_test/metal_door.vmt";
+    write(
+        &root.join(vmt),
+        "LightmappedGeneric { $basetexture gitvmf_test/metal_door }",
+    );
+    write(
+        &root.join("materials/gitvmf_test/metal_door.vtf"),
+        "VTF base",
+    );
+    sandbox.init("cave", Some("hl2mp")).unwrap();
+    let project = Project::open(&sandbox.session, &root).unwrap();
+    let scan = project.scan_assets(&sandbox.session).unwrap();
+    project.write_lock(&scan).unwrap();
+    project.save(&sandbox.session, Some("Lock assets")).unwrap();
+
+    // The export holds the project and the local assets.
+    let export = project.export(None).unwrap();
+    assert!(
+        project.status(&sandbox.session).unwrap().changes.is_empty(),
+        "the export must not be saved"
+    );
+    let collab = sandbox.path("collab");
+    zip::ZipArchive::new(fs::File::open(&export.path).unwrap())
+        .unwrap()
+        .extract(&collab)
+        .unwrap();
+    assert!(collab.join("gitvmf-base.json").is_file());
+    assert!(
+        collab
+            .join("materials/gitvmf_test/metal_door.vtf")
+            .is_file()
+    );
+
+    // A collaborator works in the export, without history.
+    let collab_map = collab.join("mapsrc/cave.vmf");
+    let text = fs::read_to_string(&collab_map)
+        .unwrap()
+        .replace("\"speed\" \"100\"", "\"speed\" \"150\"");
+    fs::write(&collab_map, text).unwrap();
+    write(
+        &collab.join(vmt),
+        "LightmappedGeneric { $basetexture gitvmf_test/metal_door_new }",
+    );
+    write(
+        &collab.join("materials/gitvmf_test/metal_door_new.vtf"),
+        "VTF new",
+    );
+    let collaborator = Session::new(
+        UserConfig::from_toml("name = \"Collab Orator\"\nemail = \"collab@example.com\"\n")
+            .unwrap(),
+        None,
+    )
+    .with_git(Git::detect_with_env(isolated_git_env(&sandbox)).unwrap());
+    let snapshot =
+        create_snapshot(&collaborator, &collab, "Faster door, new texture", None).unwrap();
+    let expected = format!("cave_collab_orator_{}.gvsnap", export.revision);
+    assert!(
+        snapshot.path.ends_with(&expected),
+        "{}",
+        snapshot.path.display()
+    );
+    assert_eq!(
+        snapshot.files,
+        [
+            "mapsrc/cave.vmf",
+            vmt,
+            "materials/gitvmf_test/metal_door_new.vtf"
+        ]
+    );
+
+    // Meanwhile the project changes the light and the same material.
+    let text = fs::read_to_string(&map).unwrap().replace(
+        "\"_light\" \"255 230 200 300\"",
+        "\"_light\" \"10 20 30 40\"",
+    );
+    fs::write(&map, text).unwrap();
+    project.save(&sandbox.session, Some("Dim light")).unwrap();
+    write(
+        &root.join(vmt),
+        "LightmappedGeneric { $basetexture gitvmf_test/metal_door_mine }",
+    );
+
+    let error = project
+        .import(&sandbox.session, &snapshot.path, AssetChoice::Ask)
+        .unwrap_err();
+    assert!(
+        matches!(&error, ProjectError::AssetConflicts { files } if files == &[vmt]),
+        "{error}"
+    );
+
+    let report = project
+        .import(&sandbox.session, &snapshot.path, AssetChoice::Both)
+        .unwrap();
+    assert!(report.version.is_some(), "{report:?}");
+    assert_eq!(
+        report.kept_both,
+        [(
+            vmt.to_owned(),
+            "materials/gitvmf_test/metal_door_collab_orator.vmt".to_owned()
+        )]
+    );
+    let merged = fs::read_to_string(&map).unwrap();
+    assert!(merged.contains("\"speed\" \"150\"") && merged.contains("\"_light\" \"10 20 30 40\""));
+    // The door the snapshot changed uses their material; ours is kept.
+    assert!(
+        merged.contains("gitvmf_test/metal_door_collab_orator"),
+        "material not renamed"
+    );
+    assert!(
+        fs::read_to_string(root.join(vmt))
+            .unwrap()
+            .contains("metal_door_mine")
+    );
+    assert!(
+        root.join("materials/gitvmf_test/metal_door_new.vtf")
+            .is_file()
+    );
+    let last = &project.log(Some(1), None).unwrap()[0];
+    assert_eq!(last.author.name, "Collab Orator");
+    assert_eq!(last.summary, "Faster door, new texture");
+
+    // A snapshot from a version the project lacks is refused.
+    let unknown = sandbox.path("unknown.gvsnap");
+    {
+        use std::io::Write;
+        let mut zip = zip::ZipWriter::new(fs::File::create(&unknown).unwrap());
+        zip.start_file("manifest.json", zip::write::SimpleFileOptions::default())
+            .unwrap();
+        zip.write_all(br#"{"format":1,"base":"0123456789abcdef0123456789abcdef01234567","title":"cave","author":{"name":"A","email":"a@example.com"},"message":"x","created":0,"files":[]}"#)
+            .unwrap();
+        zip.finish().unwrap();
+    }
+    let error = project
+        .import(&sandbox.session, &unknown, AssetChoice::Mine)
+        .unwrap_err();
+    assert!(
+        matches!(error, ProjectError::UnknownSnapshotBase { .. }),
+        "{error}"
+    );
+}

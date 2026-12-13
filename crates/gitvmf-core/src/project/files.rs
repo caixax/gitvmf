@@ -26,7 +26,9 @@ autosave/
 # AI node graphs, rebuilt by the game
 *.ain
 # Release archives written by gitvmf release
-/releases/";
+/releases/
+# Exports and snapshots written by gitvmf
+/exports/";
 
 /// How git must always treat project files.
 const GITATTRIBUTES_BASE: &str = "\

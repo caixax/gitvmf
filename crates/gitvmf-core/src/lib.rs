@@ -15,6 +15,7 @@ pub mod merge;
 pub mod normalize;
 pub mod project;
 mod session;
+pub mod snapshot;
 
 pub use gitvmf_vcs::{Commit, Identity, Revision, VcsError};
 pub use project::{Project, ProjectError};

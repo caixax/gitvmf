@@ -29,7 +29,7 @@ pub use history::{
 };
 pub use init::{InitOptions, InitReport};
 pub use release::{CHANGELOG_FILE, ReleaseOptions, ReleaseReport, is_version};
-pub use status::{Change, ChangeKind, FileCategory, ProjectStatus, StatusIssue};
+pub use status::{Change, ChangeKind, FileCategory, ProjectStatus, StatusIssue, categorize};
 
 /// A project operation failed.
 #[derive(Debug, Error)]
@@ -208,6 +208,36 @@ pub enum ProjectError {
         /// The branch.
         name: String,
     },
+    /// A snapshot was asked for in a folder with neither history nor an export base.
+    #[error(
+        "this folder has no history and no gitvmf-base.json, so gitvmf cannot tell what changed. Make snapshots in a project or in a folder unzipped from gitvmf export"
+    )]
+    NoSnapshotBase,
+    /// A snapshot file cannot be used.
+    #[error("{} is not a usable snapshot: {reason}", path.display())]
+    BadSnapshot {
+        /// The file.
+        path: PathBuf,
+        /// What is wrong.
+        reason: String,
+    },
+    /// The snapshot was made from a version this project does not have.
+    #[error(
+        "this snapshot was made from version {revision}, which this project does not have. Get that version first (for example with gitvmf pull), then import again"
+    )]
+    UnknownSnapshotBase {
+        /// Short id of the base version.
+        revision: String,
+    },
+    /// Assets changed both here and in a snapshot.
+    #[error(
+        "these assets changed both here and in the snapshot: {}. Choose with --assets mine, --assets theirs or --assets both (both keeps their materials and sounds under a new name)",
+        files.join(", ")
+    )]
+    AssetConflicts {
+        /// The assets.
+        files: Vec<String>,
+    },
     /// Saving needs a name and email.
     #[error(
         "gitvmf needs your name and email to record who saved each version. Set them with:\n  gitvmf config user set name \"Your Name\"\n  gitvmf config user set email you@example.com"
@@ -267,9 +297,9 @@ pub(crate) fn io_error(action: impl Into<String>) -> impl FnOnce(std::io::Error)
 /// An open project.
 #[derive(Debug)]
 pub struct Project {
-    root: PathBuf,
-    config: ProjectConfig,
-    repo: GitRepository,
+    pub(crate) root: PathBuf,
+    pub(crate) config: ProjectConfig,
+    pub(crate) repo: GitRepository,
     notices: Vec<String>,
 }
 
