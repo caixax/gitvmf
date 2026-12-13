@@ -14,6 +14,7 @@ pub mod filters;
 pub mod merge;
 pub mod normalize;
 pub mod project;
+pub mod scene;
 mod session;
 pub mod snapshot;
 pub mod update;
