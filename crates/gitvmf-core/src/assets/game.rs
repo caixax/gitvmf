@@ -1,7 +1,7 @@
 //! The files a game ships: its search paths (from `gameinfo.txt`) and the
 //! contents of its VPK archives.
 
-use std::collections::HashSet;
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
 use gitvmf_vmf::{Block, Document};
@@ -28,7 +28,11 @@ pub fn asset_path(path: &str) -> String {
 #[derive(Debug, Clone, Default)]
 pub struct GameFiles {
     folders: Vec<PathBuf>,
-    packed: HashSet<String>,
+    /// VPK directory files, in search path order.
+    vpks: Vec<PathBuf>,
+    /// Packed files by path, with the index of their VPK in `vpks`. The
+    /// first VPK in search path order wins.
+    packed: HashMap<String, (usize, VpkEntry)>,
 }
 
 impl GameFiles {
@@ -61,7 +65,7 @@ impl GameFiles {
                     entry
                 };
                 if let Ok(bytes) = std::fs::read(&archive) {
-                    files.packed.extend(vpk_entries(&bytes));
+                    files.add_vpk(archive, &bytes);
                 }
             } else if name.ends_with("/*") || name.ends_with("\\*") {
                 let parent = entry.parent().map(Path::to_path_buf).unwrap_or_default();
@@ -75,7 +79,7 @@ impl GameFiles {
                         .ends_with("_dir.vpk")
                         && let Ok(bytes) = std::fs::read(&path)
                     {
-                        files.packed.extend(vpk_entries(&bytes));
+                        files.add_vpk(path, &bytes);
                     }
                 }
             } else if entry.is_dir() {
@@ -85,10 +89,41 @@ impl GameFiles {
         files
     }
 
+    fn add_vpk(&mut self, directory: PathBuf, bytes: &[u8]) {
+        let index = self.vpks.len();
+        self.vpks.push(directory);
+        for mut entry in vpk_directory(bytes) {
+            let path = std::mem::take(&mut entry.path);
+            self.packed.entry(path).or_insert((index, entry));
+        }
+    }
+
+    /// Reads a file of the game, loose files first, then packed ones.
+    pub fn read(&self, path: &str) -> Option<Vec<u8>> {
+        let path = asset_path(path);
+        for folder in &self.folders {
+            if let Ok(bytes) = std::fs::read(folder.join(&path)) {
+                return Some(bytes);
+            }
+        }
+        let (vpk, entry) = self.packed.get(&path)?;
+        let directory = &self.vpks[*vpk];
+        let (preload_at, preload_len) = entry.preload;
+        let mut data = read_range(directory, preload_at, usize::from(preload_len))?;
+        if entry.length > 0 {
+            let source = match entry.archive {
+                None => directory.clone(),
+                Some(number) => archive_path(directory, number),
+            };
+            data.extend(read_range(&source, entry.offset, entry.length as usize)?);
+        }
+        Some(data)
+    }
+
     /// Whether the game has this file, loose or packed.
     pub fn contains(&self, path: &str) -> bool {
         let path = asset_path(path);
-        self.packed.contains(&path)
+        self.packed.contains_key(&path)
             || self
                 .folders
                 .iter()
@@ -149,9 +184,55 @@ fn strip_token<'a>(value: &'a str, token: &str) -> Option<&'a str> {
         .map(|_| value[token.len()..].trim_start_matches('/'))
 }
 
+/// `pak01_dir.vpk` and 3 give `pak01_003.vpk`.
+fn archive_path(directory: &Path, number: u16) -> PathBuf {
+    let name = directory
+        .file_name()
+        .map(|name| name.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    let stem = name.get(..name.len().saturating_sub(8)).unwrap_or_default();
+    directory.with_file_name(format!("{stem}_{number:03}.vpk"))
+}
+
+fn read_range(path: &Path, offset: u64, length: usize) -> Option<Vec<u8>> {
+    use std::io::{Read, Seek, SeekFrom};
+    let mut data = vec![0; length];
+    if length > 0 {
+        let mut file = std::fs::File::open(path).ok()?;
+        file.seek(SeekFrom::Start(offset)).ok()?;
+        file.read_exact(&mut data).ok()?;
+    }
+    Some(data)
+}
+
+/// A file stored in a VPK.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct VpkEntry {
+    /// Path inside the game, lower case with `/`.
+    pub path: String,
+    /// The archive (`pak01_003.vpk` is 3) holding the data, `None` when it
+    /// follows the directory tree in the directory file itself.
+    pub archive: Option<u16>,
+    /// Where the data starts in its file.
+    pub offset: u64,
+    /// Length of the data, without the preload bytes.
+    pub length: u32,
+    /// Where the preload bytes are in the directory file, and how many.
+    pub preload: (u64, u16),
+}
+
 /// The file paths listed in a VPK directory file (`*_dir.vpk`, versions 1
 /// and 2), lower case. Damaged data ends the list early.
 pub fn vpk_entries(bytes: &[u8]) -> Vec<String> {
+    vpk_directory(bytes)
+        .into_iter()
+        .map(|entry| entry.path)
+        .collect()
+}
+
+/// The files listed in a VPK directory file, with where their data is.
+/// Damaged data ends the list early.
+pub fn vpk_directory(bytes: &[u8]) -> Vec<VpkEntry> {
     let read_u32 = |at: usize| -> Option<u32> {
         bytes
             .get(at..at + 4)
@@ -166,6 +247,7 @@ pub fn vpk_entries(bytes: &[u8]) -> Vec<String> {
         Some(2) => 28,
         _ => return entries,
     };
+    let data_start = at as u64 + u64::from(read_u32(8).unwrap_or(0));
     let string = |at: &mut usize| -> Option<String> {
         let end = bytes.get(*at..)?.iter().position(|&b| b == 0)?;
         let text = String::from_utf8_lossy(&bytes[*at..*at + end]).into_owned();
@@ -192,13 +274,21 @@ pub fn vpk_entries(bytes: &[u8]) -> Vec<String> {
                 }
                 // CRC (4), preload size (2), archive (2), offset (4),
                 // length (4), terminator (2), then the preload data.
-                let Some(preload) = bytes
-                    .get(at + 4..at + 6)
-                    .map(|b| usize::from(u16::from_le_bytes([b[0], b[1]])))
-                else {
+                let u16_at = |at: usize| {
+                    bytes
+                        .get(at..at + 2)
+                        .map(|b| u16::from_le_bytes([b[0], b[1]]))
+                };
+                let (Some(preload), Some(archive), Some(offset), Some(length)) = (
+                    u16_at(at + 4),
+                    u16_at(at + 6),
+                    read_u32(at + 8),
+                    read_u32(at + 12),
+                ) else {
                     break 'extensions;
                 };
-                at += 18 + preload;
+                let preload_at = (at + 18) as u64;
+                at += 18 + usize::from(preload);
                 let file = if extension.trim().is_empty() {
                     name.clone()
                 } else {
@@ -209,7 +299,18 @@ pub fn vpk_entries(bytes: &[u8]) -> Vec<String> {
                 } else {
                     format!("{folder}/{file}")
                 };
-                entries.push(asset_path(&full));
+                let (archive, offset) = if archive == 0x7FFF {
+                    (None, data_start + u64::from(offset))
+                } else {
+                    (Some(archive), u64::from(offset))
+                };
+                entries.push(VpkEntry {
+                    path: asset_path(&full),
+                    archive,
+                    offset,
+                    length,
+                    preload: (preload_at, preload),
+                });
             }
         }
     }
@@ -330,6 +431,41 @@ pub(crate) mod tests {
         assert!(files.contains("models/props/crate01.mdl"));
         assert!(!files.contains("models/props/other.mdl"));
         assert_eq!(files.packed_count(), 1);
+        assert_eq!(files.read("materials/loose/a.vmt").unwrap(), b"x");
+        assert_eq!(files.read("models/props/crate01.mdl").unwrap(), b"xy");
+        assert!(files.read("models/props/other.mdl").is_none());
+    }
+
+    #[test]
+    fn reads_packed_data_from_archives_and_the_directory() {
+        let dir = tempfile::tempdir().unwrap();
+        // Two files: one in archive 0, one after the tree.
+        let mut tree = Vec::new();
+        tree.extend(b"txt\0folder\0");
+        for (name, archive, offset) in [("outside", 0u16, 2u32), ("inside", 0x7FFF, 0)] {
+            tree.extend(name.as_bytes());
+            tree.push(0);
+            tree.extend([0u8; 4]);
+            tree.extend(1u16.to_le_bytes());
+            tree.extend(archive.to_le_bytes());
+            tree.extend(offset.to_le_bytes());
+            tree.extend(3u32.to_le_bytes());
+            tree.extend([0xFF, 0xFF]);
+            tree.push(b'>');
+        }
+        tree.extend([0, 0, 0]);
+        let mut bytes = Vec::new();
+        bytes.extend(0x55AA_1234u32.to_le_bytes());
+        bytes.extend(1u32.to_le_bytes());
+        bytes.extend(u32::try_from(tree.len()).unwrap().to_le_bytes());
+        bytes.extend(tree);
+        bytes.extend(b"abc");
+        std::fs::write(dir.path().join("pak01_dir.vpk"), &bytes).unwrap();
+        std::fs::write(dir.path().join("pak01_000.vpk"), b"..def").unwrap();
+        let mut files = GameFiles::default();
+        files.add_vpk(dir.path().join("pak01_dir.vpk"), &bytes);
+        assert_eq!(files.read("folder/outside.txt").unwrap(), b">def");
+        assert_eq!(files.read("folder/inside.txt").unwrap(), b">abc");
     }
 
     #[test]
