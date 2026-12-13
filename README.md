@@ -35,23 +35,29 @@ Mappers who work on the same map have no good way to track changes, work togethe
 
 ## Features
 
-- **Changes object by object**: "entity 6 func_door 'door_main': speed 150 -> 175", "solid 1234: moved +64 X from (0 0 32) to (64 0 32)", material changes per side, outputs, visgroups. Opening and saving a map in Hammer without edits is not a change.
+- **Changes object by object**: "entity 6 func_door 'door_main': speed 150 -> 175", "solid 1234: moved +64 X from (0 0 32) to (64 0 32)", material changes per side, outputs, visgroups. Each change says where it is in the map, ready to copy. Opening and saving a map in Hammer without edits is not a change.
+- **3D view of changes**: added brushes green, removed red, changed yellow, where moved ones were see-through, with an orbit and fly camera and click to see what changed.
 - **Visual diffs in Hammer**: a generated map with added, changed and removed objects in their own visgroups.
 - **Merges that keep maps valid**: branches, pulls and snapshots merge per object, renumber colliding ids, combine different keyvalues of the same entity, and put real conflicts in visgroups to resolve in Hammer. Never text conflict markers.
 - **History, branches, tags and blame** per entity and per brush.
-- **Assets**: every material, texture, model and sound the maps need, followed through VMT and MDL files, told apart as stock (in the game's VPKs) or custom, with missing files reported and hashes in `gitvmf.lock`. Keep them local or store them with Git LFS.
+- **Assets**: every material, texture, model and sound the maps need, followed through VMT and MDL files, told apart as stock (in the game's VPKs) or custom, with missing files reported and hashes in `gitvmf.lock`. Material previews read from the project or the game's VPKs. Keep them local or store them with Git LFS.
+- **Any Source game**: Half-Life 2 and its episodes, HL2DM, CS:S, DoD:S, TF2, Portal 1 and 2, Left 4 Dead 1 and 2, Garry's Mod, Black Mesa, Momentum Mod and more are found in the Steam libraries, together with every other installed Source game and sourcemod. Others are added by choosing their folder.
 - **Compile and release**: vbsp, vvis and vrad profiles with leak and missing content detection, custom content packed into the BSP, then a tagged release archive with a changelog.
 - **Work together, with or without a server**: push and pull through GitHub, Forgejo or Gitea, or send a single `.gvsnap` snapshot file that is merged on import.
 - **Bring your existing maps**: point gitvmf at the folder you already have. Nothing is moved, and an existing git history is kept.
 - **Desktop application and command line tool**: a window laid out like familiar git clients, with light and dark modes, and a scriptable `gitvmf` command. Both update themselves from signed releases.
 
-Planned: a 3D view of changes and GoldSrc (`.map`, `.rmf`, WAD) support.
+Planned: GoldSrc (`.map`, `.rmf`, WAD) support.
 
 ## Screenshots
 
 | History, dark mode | Assets |
 | ------------------ | ------ |
 | ![The history of a map project in dark mode, with the changes of one version](docs/images/history-dark.png) | ![The assets a map needs, as custom, stock or missing](docs/images/assets-light.png) |
+
+| 3D view of a change |
+| ------------------- |
+| ![Added, removed and changed brushes of a map in 3D, with a selected brush and where a moved brush was](docs/images/viewer-dark.png) |
 
 ## Install
 

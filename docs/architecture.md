@@ -32,6 +32,7 @@ gitvmf-gui ---'                  '--> gitvmf-vcs
 | `detect`    | Steam, libraries, installed games, Hammer and compilers, with user overrides |
 | `normalize` | The stored form of maps: editor state removed, remembered per computer, put back on checkout |
 | `diff`      | Object by object differences between two maps, their text and JSON forms, visual diff maps |
+| `scene`     | The 3D picture of a map change: triangles per brush and entity marked added, removed, changed, unchanged or where a moved object was, and picking by ray |
 | `filters`   | What the git clean and smudge filters and the diff driver do |
 | `project`   | Creating and opening projects, status, save, log, show and compare, the git driver setup and the managed `.gitignore` and `.gitattributes` blocks |
 | `Session`   | Per-run context: user settings, git and detection, each looked up on first use |
