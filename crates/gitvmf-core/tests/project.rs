@@ -1150,3 +1150,49 @@ fn folders_are_inspected_before_they_become_projects() {
     assert_eq!(info.project.as_deref(), Some(root.as_path()));
     assert!(inspect_folder(&root).history);
 }
+
+#[test]
+fn scenes_of_unsaved_changes_and_versions() {
+    use gitvmf_core::diff::ObjectKind;
+    use gitvmf_core::scene::Status;
+
+    let sandbox = Sandbox::new(IDENTITY);
+    let root = sandbox.path("cave");
+    let original = fixture_text("entities.vmf");
+    write(&root.join("mapsrc/cave.vmf"), &original);
+    sandbox.init("cave", Some("hl2mp")).unwrap();
+    let project = Project::open(&sandbox.session, &root).unwrap();
+    let light = |scene: &gitvmf_core::scene::Scene| {
+        scene
+            .objects
+            .iter()
+            .filter(|object| object.kind == ObjectKind::Entity && object.id == 3)
+            .map(|object| object.status)
+            .collect::<Vec<_>>()
+    };
+
+    // The first version added everything.
+    let first = project.version_scene("HEAD", "mapsrc/cave.vmf").unwrap();
+    assert!(!first.objects.is_empty());
+    assert!(
+        first
+            .objects
+            .iter()
+            .all(|object| object.status == Status::Added)
+    );
+
+    // Move the light without saving: it is changed, and drawn where it was.
+    write(
+        &root.join("mapsrc/cave.vmf"),
+        &original.replace("\"origin\" \"0 0 192\"", "\"origin\" \"-32 0 192\""),
+    );
+    let unsaved = project.scene(None, None, "mapsrc/cave.vmf").unwrap();
+    assert_eq!(light(&unsaved), [Status::Modified, Status::Before]);
+
+    // Saved, the version shows the same change.
+    project
+        .save(&sandbox.session, Some("Move the light"))
+        .unwrap();
+    let saved = project.version_scene("HEAD", "mapsrc/cave.vmf").unwrap();
+    assert_eq!(light(&saved), [Status::Modified, Status::Before]);
+}
