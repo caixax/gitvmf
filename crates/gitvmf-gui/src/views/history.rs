@@ -70,7 +70,7 @@ pub fn sidebar(app: &mut App, ui: &mut Ui) {
                         .view
                         .commits
                         .get(id)
-                        .and_then(|view| view.diff.files.first().map(|file| file.path.clone()));
+                        .and_then(|view| crate::data::first_file(&view.diff.files));
                     if !app.view.commits.contains_key(id) {
                         actions.push(Action::ShowCommit(id.to_owned()));
                     }

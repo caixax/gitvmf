@@ -152,6 +152,15 @@ pub fn next_version(tags: &[TagInfo]) -> String {
         )
 }
 
+/// The file to show first of a version: its first map, or its first file.
+pub fn first_file(files: &[FileDiff]) -> Option<String> {
+    files
+        .iter()
+        .find(|file| file.category == gitvmf_core::project::FileCategory::Map)
+        .or_else(|| files.first())
+        .map(|file| file.path.clone())
+}
+
 /// Splits a path into folder (with the trailing slash) and file name.
 pub fn split_path(path: &str) -> (&str, &str) {
     match path.rfind('/') {

@@ -342,6 +342,7 @@ impl App {
                 },
                 |app, _| {
                     app.dialog = None;
+                    app.view.last_fetch = Some(std::time::Instant::now());
                     app.refresh();
                 },
             ),
@@ -440,7 +441,7 @@ impl App {
                     |app, (commit, diff)| {
                         let id = commit.revision.as_str().to_owned();
                         if app.view.selected_commit.as_deref() == Some(id.as_str()) {
-                            app.view.selected_commit_file = diff.files.first().map(|file| file.path.clone());
+                            app.view.selected_commit_file = crate::data::first_file(&diff.files);
                         }
                         app.view.commits.insert(id, CommitView { commit, diff });
                     },
