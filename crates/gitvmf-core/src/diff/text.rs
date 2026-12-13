@@ -50,6 +50,8 @@ pub struct DiffLine {
     pub text: String,
     /// Where in the map the change is, for objects with a known place.
     pub position: Option<[f64; 3]>,
+    /// Material changes on the line, as (old, new) names.
+    pub materials: Vec<(String, String)>,
 }
 
 impl fmt::Display for DiffLine {
@@ -75,6 +77,7 @@ pub fn render(diff: &MapDiff) -> Vec<DiffLine> {
             indent: 0,
             text: format!("map settings: {}", changes.join("; ")),
             position: None,
+            materials: Vec::new(),
         });
     }
     for object in &diff.objects {
@@ -83,6 +86,14 @@ pub fn render(diff: &MapDiff) -> Vec<DiffLine> {
             indent: usize::from(object.entity.is_some()),
             text: object_text(object),
             position: object.position(),
+            materials: object
+                .details
+                .iter()
+                .filter_map(|detail| match detail {
+                    Detail::Material { old, new, .. } => Some((old.clone(), new.clone())),
+                    _ => None,
+                })
+                .collect(),
         });
     }
     for visgroup in &diff.visgroups {
@@ -98,6 +109,7 @@ pub fn render(diff: &MapDiff) -> Vec<DiffLine> {
             indent: 0,
             text,
             position: None,
+            materials: Vec::new(),
         });
     }
     for name in &diff.other {
@@ -106,6 +118,7 @@ pub fn render(diff: &MapDiff) -> Vec<DiffLine> {
             indent: 0,
             text: format!("{name} changed"),
             position: None,
+            materials: Vec::new(),
         });
     }
     lines
