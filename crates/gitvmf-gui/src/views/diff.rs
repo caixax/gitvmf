@@ -1,0 +1,109 @@
+//! A file's changes: for maps, object by object.
+
+use eframe::egui::{self, Align2, Color32, CornerRadius, Frame, Margin, Sense, Ui, Vec2, pos2};
+use gitvmf_core::diff::{LineKind, render};
+use gitvmf_core::project::{ChangeKind, FileCategory, FileDiff};
+
+use crate::{icons, theme, widgets};
+
+/// The header above a diff: badge and path.
+pub fn header(ui: &mut Ui, path: &str, kind: ChangeKind, extra: impl FnOnce(&mut Ui)) {
+    widgets::header_bar(ui, |ui| {
+        let (rect, _) = ui.allocate_exact_size(Vec2::splat(16.0), Sense::hover());
+        icons::change_badge(ui.painter(), rect, kind, None);
+        let (folder, name) = crate::data::split_path(path);
+        ui.label(egui::RichText::new(folder).color(theme::TEXT_MUTED));
+        ui.add_space(-8.0);
+        ui.label(egui::RichText::new(name).font(theme::strong(13.0)));
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), extra);
+    });
+}
+
+/// The body of a diff.
+pub fn body(ui: &mut Ui, file: &FileDiff) {
+    if let Some(error) = &file.error {
+        message(ui, "This map cannot be compared", error);
+        return;
+    }
+    match (&file.kind, &file.map) {
+        (ChangeKind::Deleted, _) => message(ui, "This file was deleted", ""),
+        (_, Some(map)) if !map.is_empty() => {
+            let lines = render(map);
+            let summary = map.summary().to_string();
+            egui::ScrollArea::both()
+                .auto_shrink([false, false])
+                .show(ui, |ui| {
+                    Frame::new()
+                        .inner_margin(Margin::symmetric(0, 6))
+                        .show(ui, |ui| {
+                            ui.spacing_mut().item_spacing.y = 0.0;
+                            Frame::new()
+                                .inner_margin(Margin::symmetric(14, 6))
+                                .show(ui, |ui| {
+                                    widgets::muted(ui, summary);
+                                });
+                            for line in &lines {
+                                diff_line(ui, line.kind, line.indent, &line.text);
+                            }
+                        });
+                });
+        }
+        (ChangeKind::Added, _) if file.category == FileCategory::Map => {
+            let text = file.counts.as_ref().map_or_else(String::new, |counts| {
+                format!(
+                    "{} brushes and {} entities.",
+                    counts.solids, counts.entities
+                )
+            });
+            message(ui, "New map", &text);
+        }
+        (ChangeKind::Added, _) => message(ui, "New file", ""),
+        (_, Some(_)) => message(
+            ui,
+            "Only editor data or formatting changed",
+            "Hammer saved the camera, view or formatting differently; the map itself is the same.",
+        ),
+        _ if file.category == FileCategory::Map => message(ui, "This map changed", ""),
+        _ => message(
+            ui,
+            "This file changed",
+            "gitvmf shows changes object by object for maps; other files are only listed.",
+        ),
+    }
+}
+
+fn message(ui: &mut Ui, title: &str, text: &str) {
+    widgets::empty_state(ui, title, text);
+}
+
+fn diff_line(ui: &mut Ui, kind: LineKind, indent: usize, text: &str) {
+    let (background, gutter_fill, marker_color) = match kind {
+        LineKind::Added => (theme::ADDED_BG, theme::ADDED_GUTTER, theme::GREEN),
+        LineKind::Removed => (theme::REMOVED_BG, theme::REMOVED_GUTTER, theme::RED),
+        LineKind::Modified => (
+            theme::MODIFIED_BG,
+            theme::MODIFIED_GUTTER,
+            Color32::from_rgb(0xb0, 0x88, 0x00),
+        ),
+    };
+    let gutter_width = 32.0;
+    let wrap_width = (ui.available_width() - gutter_width - 24.0 - indent as f32 * 18.0).max(120.0);
+    let galley = ui.fonts_mut(|fonts| {
+        fonts.layout(text.to_owned(), theme::body(13.0), theme::TEXT, wrap_width)
+    });
+    let height = galley.size().y + 8.0;
+    let (rect, _) = ui.allocate_exact_size(Vec2::new(ui.available_width(), height), Sense::hover());
+    let painter = ui.painter_at(rect);
+    painter.rect_filled(rect, CornerRadius::ZERO, background);
+    let gutter = egui::Rect::from_min_size(rect.min, Vec2::new(gutter_width, height));
+    painter.rect_filled(gutter, CornerRadius::ZERO, gutter_fill);
+    painter.text(
+        pos2(gutter.center().x, rect.top() + 4.0 + 8.0),
+        Align2::CENTER_CENTER,
+        kind.marker().to_string(),
+        theme::mono(13.0),
+        marker_color,
+    );
+    let left = gutter.right() + 12.0 + indent as f32 * 18.0;
+    painter.galley(pos2(left, rect.top() + 4.0), galley, theme::TEXT);
+}
