@@ -1847,7 +1847,7 @@ dependencies = [
 
 [[package]]
 name = "gitvmf-cli"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "anstream",
  "anstyle",
@@ -1865,7 +1865,7 @@ dependencies = [
 
 [[package]]
 name = "gitvmf-core"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "directories",
  "ed25519-dalek",
@@ -1887,7 +1887,7 @@ dependencies = [
 
 [[package]]
 name = "gitvmf-gui"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "directories",
  "eframe",
@@ -1904,7 +1904,7 @@ dependencies = [
 
 [[package]]
 name = "gitvmf-vcs"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "tempfile",
  "thiserror 2.0.21",
@@ -1913,7 +1913,7 @@ dependencies = [
 
 [[package]]
 name = "gitvmf-vmf"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "criterion",
  "proptest",
