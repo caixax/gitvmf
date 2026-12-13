@@ -2,7 +2,7 @@
 
 use std::collections::HashMap;
 
-use gitvmf_vcs::{Branch, Tag, Vcs};
+use gitvmf_vcs::{Branch, GitRepository, Identity, MergeOutcome, Tag, Vcs, VcsError};
 use serde::Serialize;
 
 use super::status::ChangeKind;
@@ -245,15 +245,27 @@ impl Project {
     /// object; conflicts are left in the conflict visgroups and the merge
     /// stays open until the maps are fixed in Hammer and saved.
     pub fn merge(&self, session: &Session, branch: &str) -> Result<MergeSummary, ProjectError> {
-        if self.repo.open_merge()?.is_some() {
-            return Err(ProjectError::MergeInProgress);
-        }
-        let status = self.repo.status()?;
-        if status.branch.as_deref() == Some(branch) {
+        if self.repo.status()?.branch.as_deref() == Some(branch) {
             return Err(ProjectError::MergeSameBranch {
                 name: branch.to_owned(),
             });
         }
+        self.run_merge(session, branch, |repo, identity| {
+            repo.merge_branch(branch, identity)
+        })
+    }
+
+    /// Runs a merge with the checks and reports every merge shares.
+    pub(crate) fn run_merge(
+        &self,
+        session: &Session,
+        label: &str,
+        merge: impl FnOnce(&GitRepository, &Identity) -> Result<MergeOutcome, VcsError>,
+    ) -> Result<MergeSummary, ProjectError> {
+        if self.repo.open_merge()?.is_some() {
+            return Err(ProjectError::MergeInProgress);
+        }
+        let status = self.repo.status()?;
         let unsaved: Vec<String> = status
             .changes
             .into_iter()
@@ -264,7 +276,7 @@ impl Project {
         }
         let identity = session.identity(&self.root)?;
         crate::filters::take_merge_reports(session, &self.root);
-        let outcome = self.repo.merge_branch(branch, &identity)?;
+        let outcome = merge(&self.repo, &identity)?;
         let maps = crate::filters::take_merge_reports(session, &self.root)
             .into_iter()
             .map(|stored| MapMerge {
@@ -273,7 +285,7 @@ impl Project {
             })
             .collect();
         Ok(MergeSummary {
-            branch: branch.to_owned(),
+            branch: label.to_owned(),
             version: outcome.revision.map(|revision| revision.short().to_owned()),
             up_to_date: outcome.up_to_date,
             conflicts: outcome.conflicts,

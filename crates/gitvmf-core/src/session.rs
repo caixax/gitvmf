@@ -22,6 +22,7 @@ pub struct Session {
     git: OnceCell<Git>,
     environment: OnceCell<Environment>,
     driver_program: Option<String>,
+    prompts: bool,
 }
 
 impl Session {
@@ -43,6 +44,21 @@ impl Session {
             git: OnceCell::new(),
             environment: OnceCell::new(),
             driver_program: None,
+            prompts: false,
+        }
+    }
+
+    /// Lets git ask for sign-ins in the terminal when talking to servers.
+    /// Only for commands run by a person in an interactive terminal.
+    pub fn with_prompts(self, allow: bool) -> Session {
+        let cell = OnceCell::new();
+        if let Some(git) = self.git.into_inner() {
+            let _ = cell.set(git.with_prompts(allow));
+        }
+        Session {
+            git: cell,
+            prompts: allow,
+            ..self
         }
     }
 
@@ -50,7 +66,7 @@ impl Session {
     /// git from the machine settings).
     pub fn with_git(self, git: Git) -> Session {
         let cell = OnceCell::new();
-        let _ = cell.set(git);
+        let _ = cell.set(git.with_prompts(self.prompts));
         Session { git: cell, ..self }
     }
 
@@ -84,7 +100,7 @@ impl Session {
         if let Some(git) = self.git.get() {
             return Ok(git);
         }
-        let git = Git::detect()?;
+        let git = Git::detect()?.with_prompts(self.prompts);
         Ok(self.git.get_or_init(|| git))
     }
 

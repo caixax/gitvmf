@@ -8,6 +8,7 @@ pub mod files;
 mod history;
 mod init;
 mod release;
+mod remotes;
 pub mod setup;
 mod status;
 
@@ -29,6 +30,7 @@ pub use history::{
 };
 pub use init::{InitOptions, InitReport};
 pub use release::{CHANGELOG_FILE, ReleaseOptions, ReleaseReport, is_version};
+pub use remotes::{PushReport, RemoteInfo, folder_for};
 pub use status::{Change, ChangeKind, FileCategory, ProjectStatus, StatusIssue, categorize};
 
 /// A project operation failed.
@@ -207,6 +209,40 @@ pub enum ProjectError {
     MergeSameBranch {
         /// The branch.
         name: String,
+    },
+    /// The project has no remote.
+    #[error("this project has no remote yet: add one with gitvmf remote add <address>")]
+    NoRemote,
+    /// Several remotes and none chosen.
+    #[error("this project has several remotes ({}): choose one with --remote", names.join(", "))]
+    ChooseRemote {
+        /// Their names.
+        names: Vec<String>,
+    },
+    /// No branch is checked out.
+    #[error("no branch is checked out: switch to one with gitvmf branch switch <name>")]
+    NoBranch,
+    /// A clone target that already holds files.
+    #[error("{} is not empty: choose a new or empty folder", path.display())]
+    FolderNotEmpty {
+        /// The folder.
+        path: PathBuf,
+    },
+    /// A cloned repository that is not a gitvmf project.
+    #[error("{url} was copied to {}, but it is not a gitvmf project (it has no gitvmf.toml)", path.display())]
+    NotAProject {
+        /// The address.
+        url: String,
+        /// Where it was copied.
+        path: PathBuf,
+    },
+    /// Asset pull in a mode where assets are not on the server.
+    #[error(
+        "in {mode} asset mode the custom assets are not stored on the server, so there is nothing to pull. Ask whoever has them, or switch the project to lfs mode (see docs/assets.md)"
+    )]
+    AssetsNotShared {
+        /// The mode.
+        mode: &'static str,
     },
     /// A snapshot was asked for in a folder with neither history nor an export base.
     #[error(
