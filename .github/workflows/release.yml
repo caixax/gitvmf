@@ -16,6 +16,11 @@ on:
         required: false
         type: boolean
         default: true
+      label:
+        description: "Word shown after the version in the title, for example beta (optional)"
+        required: false
+        type: string
+        default: ""
 
 permissions:
   contents: read
@@ -36,6 +41,7 @@ jobs:
       - name: Check the version
         env:
           VERSION: ${{ inputs.version }}
+          LABEL: ${{ inputs.label }}
         run: |
           if ! [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
             echo "::error::\"$VERSION\" is not a version like 1.2.3"
@@ -48,6 +54,10 @@ jobs:
           fi
           if git ls-remote --exit-code --tags origin "refs/tags/v$VERSION" >/dev/null; then
             echo "::error::v$VERSION is already released"
+            exit 1
+          fi
+          if ! [[ "$LABEL" =~ ^[A-Za-z0-9\ ._-]*$ ]]; then
+            echo "::error::the label may only hold letters, digits, spaces, dots, dashes and underscores"
             exit 1
           fi
 
@@ -141,9 +151,17 @@ jobs:
       - name: Publish the release
         env:
           VERSION: ${{ inputs.version }}
+          LABEL: ${{ inputs.label }}
           GH_TOKEN: ${{ github.token }}
         run: |
+          title="gitvmf $VERSION"
+          if [ -n "$LABEL" ]; then
+            title="$title ($LABEL)"
+            printf '> **%s.** gitvmf is in early development: keep a backup of your maps and report problems in the issues.\n\n' "${LABEL^}" > notes.md
+          fi
+          cat scripts/release-notes.md >> notes.md
           gh release create "v$VERSION" dist/* \
             --target "$GITHUB_SHA" \
-            --title "gitvmf $VERSION" \
+            --title "$title" \
+            --notes-file notes.md \
             --generate-notes

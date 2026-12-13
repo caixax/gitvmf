@@ -64,8 +64,8 @@ The newest manifest is read from `https://github.com/caixax/gitvmf/releases/late
 Releases are only made when the maintainer starts the Release workflow by hand; pushes never publish anything.
 
 1. Set the new version in `[workspace.package]` of `Cargo.toml`, run `cargo build` so `Cargo.lock` follows, commit and push.
-2. On GitHub, open Actions, choose Release, press "Run workflow", type the same version and tick "Include the desktop application" when it should be part of the release. The same from a terminal: `gh workflow run release.yml -f version=0.2.0 -f gui=false`.
-3. The workflow checks that the version matches `Cargo.toml` and is not released yet, runs the tests on Windows and Linux, builds and packages the files, writes and signs `manifest.json`, and publishes everything as release `v<version>` with notes generated from the merged changes.
+2. On GitHub, open Actions, choose Release, press "Run workflow", type the same version, leave "Include the desktop application" ticked unless the release is for the command line tool only, and optionally give a label such as `beta`, shown in the title ("gitvmf 0.2.0 (beta)") and as a note at the top of the release notes. Labeled releases are still normal releases, which installed copies update to. The same from a terminal: `gh workflow run release.yml -f version=0.2.0 -f label=beta`.
+3. The workflow checks that the version matches `Cargo.toml` and is not released yet, runs the tests on Windows and Linux, builds and packages the files, writes and signs `manifest.json`, and publishes everything as release `v<version>`, with notes that list the downloads (`scripts/release-notes.md`) followed by the changes since the previous release.
 
 ### The signing key
 
