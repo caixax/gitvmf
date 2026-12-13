@@ -81,7 +81,9 @@ pub(crate) fn refresh_managed_block(
         Err(error) => return Err(io_error(format!("read {file}"))(error)),
     };
     let current = format!("{BLOCK_START}\n{body}\n{BLOCK_END}");
-    if existing.contains(&current) {
+    // Git may check the file out with CRLF (core.autocrlf), which is the
+    // same content.
+    if existing.replace("\r\n", "\n").contains(&current) {
         return Ok(false);
     }
     std::fs::write(&path, with_managed_block(&existing, body))
@@ -108,7 +110,10 @@ pub(crate) fn prepare_lfs(
     if let Some(url) = lfs_url {
         let wanted = format!("[lfs]\n\turl = {url}\n");
         let path = root.join(".lfsconfig");
-        if std::fs::read_to_string(&path).ok().as_deref() != Some(wanted.as_str()) {
+        let present = std::fs::read_to_string(&path)
+            .ok()
+            .map(|text| text.replace("\r\n", "\n"));
+        if present.as_deref() != Some(wanted.as_str()) {
             std::fs::write(&path, wanted).map_err(io_error("write .lfsconfig"))?;
             notices.push(format!(
                 "set the Git LFS server to {url} in .lfsconfig; the change is part of the next save"
@@ -121,6 +126,19 @@ pub(crate) fn prepare_lfs(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn crlf_checkouts_of_a_current_block_are_left_alone() {
+        let dir = tempfile::tempdir().unwrap();
+        let block = format!("{BLOCK_START}\r\n*.bsp\r\n{BLOCK_END}\r\n");
+        std::fs::write(dir.path().join(".gitignore"), &block).unwrap();
+        assert!(!refresh_managed_block(dir.path(), ".gitignore", "*.bsp").unwrap());
+        assert_eq!(
+            std::fs::read_to_string(dir.path().join(".gitignore")).unwrap(),
+            block
+        );
+        assert!(refresh_managed_block(dir.path(), ".gitignore", "*.prt").unwrap());
+    }
 
     #[test]
     fn program_paths_are_quoted_for_the_shell() {

@@ -80,10 +80,11 @@ pub fn with_managed_block(existing: &str, body: &str) -> String {
     });
     match (start, end) {
         (Some(start), Some(end)) => {
-            let rest = existing[end..]
-                .strip_prefix('\n')
-                .unwrap_or(&existing[end..]);
-            let rest = rest.strip_prefix('\r').unwrap_or(rest);
+            let after = &existing[end..];
+            let rest = after
+                .strip_prefix("\r\n")
+                .or_else(|| after.strip_prefix('\n'))
+                .unwrap_or(after);
             format!("{}{block}{rest}", &existing[..start])
         }
         _ if existing.trim().is_empty() => block,
@@ -115,6 +116,15 @@ pub fn write_managed_block(path: &Path, body: &str) -> std::io::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn crlf_checkouts_keep_their_layout() {
+        let existing = format!("user.bsp\r\n{BLOCK_START}\r\nold\r\n{BLOCK_END}\r\nmine\r\n");
+        assert_eq!(
+            with_managed_block(&existing, "new"),
+            format!("user.bsp\r\n{BLOCK_START}\nnew\n{BLOCK_END}\nmine\r\n")
+        );
+    }
 
     #[test]
     fn creates_the_block_in_an_empty_file() {

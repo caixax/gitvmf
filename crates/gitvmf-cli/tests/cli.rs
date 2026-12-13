@@ -1163,3 +1163,30 @@ fn write_bytes(path: &Path, bytes: &[u8]) {
     fs::create_dir_all(path.parent().unwrap()).unwrap();
     fs::write(path, bytes).unwrap();
 }
+
+#[test]
+fn clones_with_crlf_checkouts_have_nothing_to_save() {
+    // Git for Windows turns core.autocrlf on by default.
+    let env = TestEnv::with_identity();
+    project_with_map(&env);
+    env.git(&["config", "--global", "core.autocrlf", "true"]);
+    env.git(&[
+        "init",
+        "-q",
+        "--bare",
+        "--initial-branch=main",
+        "server.git",
+    ]);
+    let server = env.path("server.git");
+    assert_success(&env.gitvmf(&["-C", "cave", "remote", "add", server.to_str().unwrap()]));
+    assert_success(&env.gitvmf(&["-C", "cave", "push"]));
+    assert_success(&env.gitvmf(&["clone", server.to_str().unwrap(), "copy"]));
+    let status = env.gitvmf(&["-C", "copy", "status"]);
+    assert!(
+        stdout(&status).contains("Everything is saved."),
+        "{}",
+        stdout(&status)
+    );
+    assert!(!stderr(&status).contains("updated"), "{}", stderr(&status));
+    assert_eq!(env.git(&["-C", "copy", "status", "--porcelain"]), "");
+}
