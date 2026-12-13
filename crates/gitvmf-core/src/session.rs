@@ -23,6 +23,7 @@ pub struct Session {
     environment: OnceCell<Environment>,
     driver_program: Option<String>,
     prompts: bool,
+    sign_in_windows: bool,
 }
 
 impl Session {
@@ -45,6 +46,7 @@ impl Session {
             environment: OnceCell::new(),
             driver_program: None,
             prompts: false,
+            sign_in_windows: false,
         }
     }
 
@@ -62,11 +64,28 @@ impl Session {
         }
     }
 
+    /// Lets credential helpers open sign-in windows when talking to servers,
+    /// for programs without a terminal such as the desktop application.
+    pub fn with_sign_in_windows(self, allow: bool) -> Session {
+        let cell = OnceCell::new();
+        if let Some(git) = self.git.into_inner() {
+            let _ = cell.set(git.with_sign_in_windows(allow));
+        }
+        Session {
+            git: cell,
+            sign_in_windows: allow,
+            ..self
+        }
+    }
+
     /// Uses a given git instead of detecting it (tests use this to isolate
     /// git from the machine settings).
     pub fn with_git(self, git: Git) -> Session {
         let cell = OnceCell::new();
-        let _ = cell.set(git.with_prompts(self.prompts));
+        let _ = cell.set(
+            git.with_prompts(self.prompts)
+                .with_sign_in_windows(self.sign_in_windows),
+        );
         Session { git: cell, ..self }
     }
 
@@ -100,7 +119,9 @@ impl Session {
         if let Some(git) = self.git.get() {
             return Ok(git);
         }
-        let git = Git::detect()?.with_prompts(self.prompts);
+        let git = Git::detect()?
+            .with_prompts(self.prompts)
+            .with_sign_in_windows(self.sign_in_windows);
         Ok(self.git.get_or_init(|| git))
     }
 

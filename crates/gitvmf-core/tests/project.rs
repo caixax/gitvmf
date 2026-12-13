@@ -1081,3 +1081,48 @@ fn export_snapshot_and_import() {
         "{error}"
     );
 }
+
+#[test]
+fn sync_status_counts_versions_on_both_sides() {
+    let sandbox = Sandbox::new(IDENTITY);
+    let root = sandbox.path("cave");
+    write(&root.join("mapsrc/cave.vmf"), &fixture_text("entities.vmf"));
+    sandbox.init("cave", Some("hl2mp")).unwrap();
+    let project = Project::open(&sandbox.session, &root).unwrap();
+    assert_eq!(project.sync_status(false).unwrap().remote, None);
+
+    let server = sandbox.path("server.git");
+    let status = std::process::Command::new("git")
+        .envs(isolated_git_env(&sandbox))
+        .args(["init", "-q", "--bare", "--initial-branch=main"])
+        .arg(&server)
+        .status()
+        .unwrap();
+    assert!(status.success());
+    project
+        .add_remote("origin", server.to_str().unwrap())
+        .unwrap();
+    let sync = project.sync_status(true).unwrap();
+    assert_eq!((sync.published, sync.ahead, sync.behind), (false, 1, 0));
+    project.push(None).unwrap();
+    let sync = project.sync_status(false).unwrap();
+    assert_eq!((sync.published, sync.ahead, sync.behind), (true, 0, 0));
+
+    let copy = sandbox.path("copy");
+    let other = Project::clone_from(&sandbox.session, server.to_str().unwrap(), &copy).unwrap();
+    let text = fs::read_to_string(copy.join("mapsrc/cave.vmf")).unwrap();
+    fs::write(
+        copy.join("mapsrc/cave.vmf"),
+        text.replace("\"speed\" \"100\"", "\"speed\" \"150\""),
+    )
+    .unwrap();
+    other.save(&sandbox.session, Some("Faster door")).unwrap();
+    other.push(None).unwrap();
+    assert_eq!(
+        project.sync_status(false).unwrap().behind,
+        0,
+        "not fetched yet"
+    );
+    let sync = project.sync_status(true).unwrap();
+    assert_eq!((sync.ahead, sync.behind), (0, 1));
+}

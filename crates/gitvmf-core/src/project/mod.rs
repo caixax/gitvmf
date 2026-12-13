@@ -30,7 +30,7 @@ pub use history::{
 };
 pub use init::{InitOptions, InitReport};
 pub use release::{CHANGELOG_FILE, ReleaseOptions, ReleaseReport, is_version};
-pub use remotes::{PushReport, RemoteInfo, folder_for};
+pub use remotes::{PushReport, RemoteInfo, SyncStatus, folder_for};
 pub use status::{Change, ChangeKind, FileCategory, ProjectStatus, StatusIssue, categorize};
 
 /// A project operation failed.

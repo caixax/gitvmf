@@ -33,6 +33,21 @@ pub struct PushReport {
     pub assets_stay_local: bool,
 }
 
+/// How the current branch stands against its remote.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
+pub struct SyncStatus {
+    /// The remote used, `None` when the project has no remote.
+    pub remote: Option<String>,
+    /// The current branch.
+    pub branch: Option<String>,
+    /// Whether the remote has this branch (it was pushed before).
+    pub published: bool,
+    /// Saved versions here that the remote lacks.
+    pub ahead: usize,
+    /// Versions on the remote that are not here yet (as of the last fetch).
+    pub behind: usize,
+}
+
 /// The name a clone gets from its address: the last part, without `.git`.
 pub fn folder_for(url: &str) -> String {
     let trimmed = url.trim_end_matches(['/', '\\']);
@@ -94,6 +109,43 @@ impl Project {
 
     fn current_branch(&self) -> Result<String, ProjectError> {
         self.repo.status()?.branch.ok_or(ProjectError::NoBranch)
+    }
+
+    /// How the current branch stands against its remote, after downloading
+    /// what is new there when `fetch` is set.
+    pub fn sync_status(&self, fetch: bool) -> Result<SyncStatus, ProjectError> {
+        let branch = self.repo.status()?.branch;
+        let Some(name) = branch.clone() else {
+            return Ok(SyncStatus::default());
+        };
+        let remote = match self.choose_remote(None, &name) {
+            Ok(remote) => remote,
+            Err(ProjectError::NoRemote) => {
+                return Ok(SyncStatus {
+                    branch,
+                    ..SyncStatus::default()
+                });
+            }
+            Err(ProjectError::ChooseRemote { names }) => names[0].clone(),
+            Err(error) => return Err(error),
+        };
+        if fetch {
+            self.repo.fetch(&remote)?;
+        }
+        let counts = self.repo.ahead_behind(&remote, &name)?;
+        let saved = self.repo.head()?.is_some();
+        let (ahead, behind) = match counts {
+            Some(counts) => counts,
+            None if saved => (self.repo.log(None, None)?.len(), 0),
+            None => (0, 0),
+        };
+        Ok(SyncStatus {
+            remote: Some(remote),
+            branch,
+            published: counts.is_some(),
+            ahead,
+            behind,
+        })
     }
 
     /// Sends the saved versions of the current branch, and their tags, to a

@@ -356,41 +356,98 @@ pub fn remove_leftovers(exe: &Path) {
 /// and puts it in place of `exe`. The running program keeps working; the
 /// new one is used from the next start.
 pub fn install(manifest: &ReleaseManifest, kind: &str, exe: &Path) -> Result<(), UpdateError> {
+    let download = sibling(exe, ".new");
+    download_checked(manifest, kind, &download)?;
+    replace(exe, &download)
+}
+
+/// Downloads the zip of `kind` for this system from a release, checks it,
+/// and puts each of `names` from it in place of the file with that name in
+/// `dir`: the desktop application updates itself and the command line tool
+/// next to it this way.
+pub fn install_bundle(
+    manifest: &ReleaseManifest,
+    kind: &str,
+    dir: &Path,
+    names: &[&str],
+) -> Result<(), UpdateError> {
+    let archive_path = dir.join("gitvmf-update.zip");
+    let file = download_checked(manifest, kind, &archive_path)?;
+    let damaged = || UpdateError::Damaged {
+        name: file.name.clone(),
+    };
+    let extracted: Result<Vec<(PathBuf, PathBuf)>, UpdateError> = (|| {
+        let archive = std::fs::File::open(&archive_path).map_err(|_| damaged())?;
+        let mut archive = zip::ZipArchive::new(archive).map_err(|_| damaged())?;
+        let mut extracted = Vec::new();
+        for name in names {
+            let mut entry = archive.by_name(name).map_err(|_| damaged())?;
+            let target = dir.join(name);
+            let new = sibling(&target, ".new");
+            let mut out = std::fs::File::create(&new).map_err(|source| UpdateError::Replace {
+                path: target.clone(),
+                source,
+            })?;
+            std::io::copy(&mut entry, &mut out).map_err(|_| damaged())?;
+            extracted.push((target, new));
+        }
+        Ok(extracted)
+    })();
+    let _ = std::fs::remove_file(&archive_path);
+    for (target, new) in extracted? {
+        replace(&target, &new)?;
+    }
+    Ok(())
+}
+
+/// Downloads the file of `kind` to `path` and checks it against the
+/// manifest.
+fn download_checked<'a>(
+    manifest: &'a ReleaseManifest,
+    kind: &str,
+    path: &Path,
+) -> Result<&'a ReleaseFile, UpdateError> {
     let file = manifest.file(kind).ok_or_else(|| UpdateError::NoDownload {
         version: manifest.version.clone(),
     })?;
-    let download = sibling(exe, ".new");
     let mut command = curl(900);
-    command.arg("-o").arg(&download).arg("--").arg(&file.url);
+    command.arg("-o").arg(path).arg("--").arg(&file.url);
     run_curl(command, &file.url)?;
-    let bytes = std::fs::read(&download).unwrap_or_default();
+    let bytes = std::fs::read(path).unwrap_or_default();
     if bytes.len() as u64 != file.size || sha256_hex(&bytes) != file.sha256 {
-        let _ = std::fs::remove_file(&download);
+        let _ = std::fs::remove_file(path);
         return Err(UpdateError::Damaged {
             name: file.name.clone(),
         });
     }
+    Ok(file)
+}
+
+/// Puts `new` in place of `target`. A running program cannot be overwritten
+/// on Windows, but it can be renamed: move it aside, then move the new one
+/// in.
+fn replace(target: &Path, new: &Path) -> Result<(), UpdateError> {
     let replace_error = |source| UpdateError::Replace {
-        path: exe.to_path_buf(),
+        path: target.to_path_buf(),
         source,
     };
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
-        std::fs::set_permissions(&download, std::fs::Permissions::from_mode(0o755))
+        std::fs::set_permissions(new, std::fs::Permissions::from_mode(0o755))
             .map_err(replace_error)?;
     }
-    // A running program cannot be overwritten on Windows, but it can be
-    // renamed: move it aside, then move the new one in.
-    let old = sibling(exe, ".old");
+    let old = sibling(target, ".old");
     let _ = std::fs::remove_file(&old);
-    if let Err(error) = std::fs::rename(exe, &old) {
-        let _ = std::fs::remove_file(&download);
+    if target.exists()
+        && let Err(error) = std::fs::rename(target, &old)
+    {
+        let _ = std::fs::remove_file(new);
         return Err(replace_error(error));
     }
-    if let Err(error) = std::fs::rename(&download, exe) {
-        let _ = std::fs::rename(&old, exe);
-        let _ = std::fs::remove_file(&download);
+    if let Err(error) = std::fs::rename(new, target) {
+        let _ = std::fs::rename(&old, target);
+        let _ = std::fs::remove_file(new);
         return Err(replace_error(error));
     }
     Ok(())
@@ -445,6 +502,72 @@ mod tests {
             verify_manifest(manifest, "zz", &public),
             Err(UpdateError::BadSignature)
         ));
+    }
+
+    #[test]
+    fn bundles_replace_every_named_file() {
+        let dir = tempfile::tempdir().unwrap();
+        let zip_path = dir.path().join("bundle.zip");
+        {
+            use std::io::Write;
+            let mut zip = zip::ZipWriter::new(std::fs::File::create(&zip_path).unwrap());
+            for (name, text) in [
+                ("app.exe", "new app"),
+                ("tool.exe", "new tool"),
+                ("README.md", "x"),
+            ] {
+                zip.start_file(name, zip::write::SimpleFileOptions::default())
+                    .unwrap();
+                zip.write_all(text.as_bytes()).unwrap();
+            }
+            zip.finish().unwrap();
+        }
+        let bytes = std::fs::read(&zip_path).unwrap();
+        let url = format!(
+            "file:///{}",
+            zip_path
+                .to_str()
+                .unwrap()
+                .replace('\\', "/")
+                .trim_start_matches('/')
+        );
+        let manifest = ReleaseManifest {
+            format: 1,
+            version: "9.9.9".into(),
+            published: String::new(),
+            notes: None,
+            files: vec![ReleaseFile {
+                name: "bundle.zip".into(),
+                kind: "gui-portable".into(),
+                platform: platform().unwrap_or("unknown").into(),
+                url,
+                sha256: sha256_hex(&bytes),
+                size: bytes.len() as u64,
+            }],
+        };
+        if platform().is_none() {
+            return;
+        }
+        let install_dir = dir.path().join("install");
+        std::fs::create_dir_all(&install_dir).unwrap();
+        std::fs::write(install_dir.join("app.exe"), "old app").unwrap();
+        install_bundle(
+            &manifest,
+            "gui-portable",
+            &install_dir,
+            &["app.exe", "tool.exe"],
+        )
+        .unwrap();
+        assert_eq!(
+            std::fs::read_to_string(install_dir.join("app.exe")).unwrap(),
+            "new app"
+        );
+        assert_eq!(
+            std::fs::read_to_string(install_dir.join("tool.exe")).unwrap(),
+            "new tool"
+        );
+        assert!(!install_dir.join("README.md").exists());
+        assert!(!install_dir.join("gitvmf-update.zip").exists());
     }
 
     #[test]
