@@ -15,7 +15,7 @@ on:
         description: "Include the desktop application (portable zip and installer)"
         required: false
         type: boolean
-        default: false
+        default: true
 
 permissions:
   contents: read
