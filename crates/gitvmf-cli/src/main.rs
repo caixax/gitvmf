@@ -2,6 +2,7 @@
 
 mod assets;
 mod blame;
+mod compile;
 mod config;
 mod filter;
 mod history;
@@ -53,6 +54,10 @@ enum Command {
     Diff(history::DiffArgs),
     /// Find the materials, models and sounds the maps need, and check them.
     Assets(assets::AssetsArgs),
+    /// Compile the maps with vbsp, vvis and vrad.
+    Compile(compile::CompileArgs),
+    /// Compile, record the changes and tag a version, then write a release archive.
+    Release(compile::ReleaseArgs),
     /// Show who created and changed a solid or entity, and when.
     Blame(blame::BlameArgs),
     /// List, create, switch and delete branches.
@@ -98,6 +103,8 @@ fn run(cli: Cli) -> Result<()> {
         Command::Show(args) => history::show(&session, &dir, args),
         Command::Diff(args) => history::diff(&session, &dir, args),
         Command::Assets(args) => assets::run(&session, &dir, args),
+        Command::Compile(args) => compile::compile(&session, &dir, args),
+        Command::Release(args) => compile::release(&session, &dir, args),
         Command::Blame(args) => blame::run(&session, &dir, args),
         Command::Branch(args) => refs::branch(&session, &dir, args),
         Command::Tag(args) => refs::tag(&session, &dir, args),
