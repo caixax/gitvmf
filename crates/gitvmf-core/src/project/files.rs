@@ -24,7 +24,9 @@ const GITIGNORE_BASE: &str = "\
 *.vmx
 autosave/
 # AI node graphs, rebuilt by the game
-*.ain";
+*.ain
+# Release archives written by gitvmf release
+/releases/";
 
 /// How git must always treat project files.
 const GITATTRIBUTES_BASE: &str = "\

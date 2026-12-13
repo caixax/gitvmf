@@ -808,3 +808,127 @@ fn a_leak_stops_the_compile_and_names_the_pointfile() {
     assert_eq!(map.steps.len(), 1);
     assert!(map.leak_file.as_ref().unwrap().ends_with("mapsrc/cave.lin"));
 }
+
+/// A fake vbsp that writes `<last argument>.bsp`, like the real one.
+fn fake_vbsp_writing_bsp(dir: &Path) -> PathBuf {
+    fs::create_dir_all(dir).unwrap();
+    if cfg!(windows) {
+        let path = dir.join("vbsp.bat");
+        fs::write(
+            &path,
+            "@echo off\r\n:next\r\nif \"%~1\"==\"\" goto done\r\nset last=%~1\r\nshift\r\ngoto next\r\n:done\r\necho bsp>\"%last%.bsp\"\r\nexit /b 0\r\n",
+        )
+        .unwrap();
+        path
+    } else {
+        let path = dir.join("vbsp");
+        fs::write(
+            &path,
+            "#!/bin/sh\nfor last; do :; done\necho bsp > \"$last.bsp\"\n",
+        )
+        .unwrap();
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            fs::set_permissions(&path, fs::Permissions::from_mode(0o755)).unwrap();
+        }
+        path
+    }
+}
+
+#[test]
+fn release_compiles_writes_the_changelog_tags_and_archives() {
+    use gitvmf_core::project::ReleaseOptions;
+    use std::io::Read;
+
+    let tools = tempfile::tempdir().unwrap();
+    let mut user = compiler_setup(tools.path(), &["unused"]);
+    let vbsp = fake_vbsp_writing_bsp(&tools.path().join("real"));
+    user = user.replace(
+        &format!(
+            "vbsp = '{}'",
+            tools
+                .path()
+                .join(if cfg!(windows) { "vbsp.bat" } else { "vbsp" })
+                .display()
+        ),
+        &format!("vbsp = '{}'", vbsp.display()),
+    );
+    let sandbox = Sandbox::new(&user);
+    let root = sandbox.path("cave");
+    write(&root.join("mapsrc/cave.vmf"), &fixture_text("brushes.vmf"));
+    write(&root.join("readme.txt"), "Have fun");
+    sandbox.init("cave", Some("hl2mp")).unwrap();
+    let project = Project::open(&sandbox.session, &root).unwrap();
+    project
+        .save(&sandbox.session, Some("Add a readme"))
+        .unwrap();
+
+    let options = |version: &str| ReleaseOptions {
+        version: version.into(),
+        readme: Some(root.join("readme.txt")),
+        ..ReleaseOptions::default()
+    };
+    assert!(matches!(
+        project.release(&sandbox.session, &options("1.0"), &mut |_| {}),
+        Err(ProjectError::InvalidVersion { .. })
+    ));
+    let report = project
+        .release(&sandbox.session, &options("v1.0.0"), &mut |_| {})
+        .unwrap();
+    assert_eq!(report.tag, "v1.0.0");
+    assert_eq!(report.compile.profile, "final");
+    assert!(
+        report.changelog.contains("- Add a readme ("),
+        "{}",
+        report.changelog
+    );
+    assert!(
+        report.changelog.contains("- Start project cave ("),
+        "{}",
+        report.changelog
+    );
+    let changelog = fs::read_to_string(root.join("CHANGELOG.md")).unwrap();
+    assert!(
+        changelog.starts_with("# Changelog\n\n## v1.0.0 ("),
+        "{changelog}"
+    );
+    assert_eq!(
+        project.log(Some(1), None).unwrap()[0].summary,
+        "Release v1.0.0"
+    );
+    assert_eq!(project.tags().unwrap()[0].name, "v1.0.0");
+    assert!(report.archive.ends_with("releases/cave_v1.0.0.zip"));
+    let mut archive = zip::ZipArchive::new(fs::File::open(&report.archive).unwrap()).unwrap();
+    let mut readme = String::new();
+    archive
+        .by_name("README.txt")
+        .unwrap()
+        .read_to_string(&mut readme)
+        .unwrap();
+    assert_eq!(readme, "Have fun");
+    assert!(archive.by_name("maps/cave.bsp").is_ok());
+    // The archive and the compiled map are not saved.
+    assert!(project.status(&sandbox.session).unwrap().changes.is_empty());
+
+    // The next release lists only what came after.
+    write(&root.join("readme.txt"), "Have more fun");
+    project
+        .save(&sandbox.session, Some("Better readme"))
+        .unwrap();
+    let second = project
+        .release(&sandbox.session, &options("1.1.0"), &mut |_| {})
+        .unwrap();
+    assert_eq!(
+        second
+            .changelog
+            .lines()
+            .filter(|line| line.starts_with("- "))
+            .count(),
+        1
+    );
+    assert!(matches!(
+        project.release(&sandbox.session, &options("1.1.0"), &mut |_| {}),
+        Err(ProjectError::Vcs(gitvmf_vcs::VcsError::TagExists { .. }))
+    ));
+}

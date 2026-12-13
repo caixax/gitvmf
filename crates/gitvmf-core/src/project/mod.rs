@@ -7,6 +7,7 @@ mod compile;
 pub mod files;
 mod history;
 mod init;
+mod release;
 pub mod setup;
 mod status;
 
@@ -27,6 +28,7 @@ pub use history::{
     DIFF_FORMAT, FileDiff, MapComparison, MapCounts, SaveReport, VersionDiff, compare_map_bytes,
 };
 pub use init::{InitOptions, InitReport};
+pub use release::{CHANGELOG_FILE, ReleaseOptions, ReleaseReport, is_version};
 pub use status::{Change, ChangeKind, FileCategory, ProjectStatus, StatusIssue};
 
 /// A project operation failed.
@@ -172,6 +174,23 @@ pub enum ProjectError {
         tool: String,
         /// The game id.
         game: String,
+    },
+    /// A release version that is not like 1.2.3.
+    #[error(
+        "\"{version}\" is not a version number; use three numbers such as 1.0.0, optionally followed by -beta.1"
+    )]
+    InvalidVersion {
+        /// The version as given.
+        version: String,
+    },
+    /// A release stopped because maps did not compile cleanly.
+    #[error(
+        "the release was stopped because these maps did not compile cleanly: {}. Nothing was saved or tagged",
+        maps.join(", ")
+    )]
+    ReleaseFailed {
+        /// The maps with problems.
+        maps: Vec<String>,
     },
     /// Saving needs a name and email.
     #[error(
