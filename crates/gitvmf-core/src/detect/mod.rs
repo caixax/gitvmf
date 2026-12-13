@@ -48,6 +48,10 @@ pub struct GameInstall {
     pub name: String,
     /// The folder holding gameinfo.txt, when known.
     pub game_dir: Option<PathBuf>,
+    /// The folder of the engine the game runs on, which the search paths
+    /// in gameinfo.txt are relative to: the game's install folder, or for
+    /// a mod the base it runs on (such as Source SDK Base 2013).
+    pub engine_dir: Option<PathBuf>,
     /// Whether the game was found or only configured.
     pub origin: Origin,
     /// The tools that were found or configured.
@@ -116,12 +120,13 @@ impl Environment {
                 id: known.id.to_owned(),
                 name: known.name.to_owned(),
                 game_dir: None,
+                engine_dir: None,
                 origin: Origin::Configured,
                 tools: BTreeMap::new(),
                 executable: None,
             });
             if let Some(settings) = settings {
-                apply_settings(&mut game, settings);
+                apply_settings(&mut game, settings, &libraries);
             }
             games.push(game);
         }
@@ -133,13 +138,17 @@ impl Environment {
                 id: id.clone(),
                 name: id.clone(),
                 game_dir: None,
+                engine_dir: None,
                 origin: Origin::Configured,
                 tools: BTreeMap::new(),
                 executable: None,
             };
-            apply_settings(&mut game, settings);
+            apply_settings(&mut game, settings, &libraries);
             games.push(game);
         }
+        let mut found = discover_games(&libraries, &games);
+        found.sort_by_key(|game| game.name.to_lowercase());
+        games.extend(found);
         Environment {
             steam_root,
             libraries,
@@ -178,6 +187,7 @@ fn detect_known_game(known: &KnownGame, libraries: &[PathBuf]) -> Option<GameIns
         id: known.id.to_owned(),
         name: known.name.to_owned(),
         game_dir: Some(install.join(known.id)),
+        engine_dir: Some(install.clone()),
         origin: Origin::Detected,
         tools,
         executable: find_executable(&install, known.id),
@@ -233,25 +243,161 @@ fn find_tools(install: &Path) -> BTreeMap<Tool, ToolLocation> {
     tools
 }
 
-fn apply_settings(game: &mut GameInstall, settings: &GameSettings) {
+/// Other Source games and mods in the Steam libraries: every folder with
+/// a gameinfo.txt one level inside an installed app, and every mod in
+/// `steamapps/sourcemods`. Games already in `known` are left out, and so
+/// are extra content folders of a game (DLC and update folders, which have
+/// a gameinfo.txt with the same game name).
+fn discover_games(libraries: &[PathBuf], known: &[GameInstall]) -> Vec<GameInstall> {
+    // Folders that hold a gameinfo.txt but are not games to map for.
+    const SKIPPED: [&str; 5] = ["bin", "platform", "sourcetest", "sdktools", "update"];
+    let mut games: Vec<GameInstall> = Vec::new();
+    let mut add = |game_dir: PathBuf| {
+        let Some(id) = game_dir
+            .file_name()
+            .map(|name| name.to_string_lossy().into_owned())
+        else {
+            return;
+        };
+        let lower = id.to_ascii_lowercase();
+        if SKIPPED.contains(&lower.as_str())
+            || lower.contains("_dlc")
+            || known.iter().chain(&games).any(|game| game.id == id)
+        {
+            return;
+        }
+        let info = read_game_info(&game_dir);
+        let install = game_dir.parent();
+        let same_install_and_name = |game: &GameInstall| {
+            game.game_dir.as_deref().and_then(Path::parent) == install
+                && info
+                    .name
+                    .as_deref()
+                    .is_some_and(|name| name.eq_ignore_ascii_case(&game.name))
+        };
+        if known.iter().chain(&games).any(same_install_and_name) {
+            return;
+        }
+        let mut game = GameInstall {
+            name: info.name.clone().unwrap_or_else(|| id.clone()),
+            id,
+            game_dir: None,
+            engine_dir: None,
+            origin: Origin::Detected,
+            tools: BTreeMap::new(),
+            executable: None,
+        };
+        locate(&mut game, &game_dir, libraries);
+        games.push(game);
+    };
+    for library in libraries {
+        let steamapps = library.join("steamapps");
+        for install in subfolders(&steamapps.join("common")) {
+            for game_dir in subfolders(&install) {
+                if game_dir.join("gameinfo.txt").is_file() {
+                    add(game_dir);
+                }
+            }
+        }
+        for game_dir in subfolders(&steamapps.join("sourcemods")) {
+            if game_dir.join("gameinfo.txt").is_file() {
+                add(game_dir);
+            }
+        }
+    }
+    games
+}
+
+fn subfolders(dir: &Path) -> Vec<PathBuf> {
+    let mut folders: Vec<PathBuf> = std::fs::read_dir(dir)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .map(|entry| entry.path())
+        .filter(|path| path.is_dir())
+        .collect();
+    folders.sort();
+    folders
+}
+
+/// What a game folder's gameinfo.txt says about it.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct GameInfo {
+    /// The game's name (`game`).
+    pub name: Option<String>,
+    /// The Steam app the game runs on (`FileSystem/SteamAppId`).
+    pub app_id: Option<u32>,
+}
+
+/// Reads the gameinfo.txt of a game folder. Missing or unreadable values
+/// are left out.
+pub fn read_game_info(game_dir: &Path) -> GameInfo {
+    let text = std::fs::read(game_dir.join("gameinfo.txt")).unwrap_or_default();
+    let Ok(document) = gitvmf_vmf::Document::parse(&text) else {
+        return GameInfo::default();
+    };
+    let Some(info) = document.blocks().next() else {
+        return GameInfo::default();
+    };
+    GameInfo {
+        name: info
+            .get("game")
+            .map(str::trim)
+            .filter(|name| !name.is_empty())
+            .map(str::to_owned),
+        app_id: info
+            .block("FileSystem")
+            .and_then(|system| system.get("SteamAppId"))
+            .and_then(|id| id.trim().parse().ok()),
+    }
+}
+
+/// Sets the game folder of a game and what follows from it: the engine
+/// folder, the tools and the game program. A mod whose folder has no
+/// engine next to it (a sourcemod) runs on the Steam app named in its
+/// gameinfo.txt, which then provides the engine and the tools.
+fn locate(game: &mut GameInstall, game_dir: &Path, libraries: &[PathBuf]) {
+    game.game_dir = Some(game_dir.to_path_buf());
+    let Some(parent) = game_dir.parent() else {
+        return;
+    };
+    let has_engine = |dir: &Path| dir.join("bin").is_dir();
+    let mut engine = parent.to_path_buf();
+    if !has_engine(parent)
+        && let Some(app_id) = read_game_info(game_dir).app_id
+        && let Some(base) = libraries
+            .iter()
+            .map(|library| app_folder(library, app_id, ""))
+            .find(|dir| has_engine(dir))
+    {
+        engine = base;
+    }
+    for (tool, location) in find_tools(parent) {
+        game.tools.entry(tool).or_insert(location);
+    }
+    for (tool, location) in find_tools(&engine) {
+        game.tools.entry(tool).or_insert(location);
+    }
+    if game.executable.is_none() {
+        game.executable = find_executable(&engine, &game.id);
+    }
+    game.engine_dir = Some(engine);
+}
+
+fn apply_settings(game: &mut GameInstall, settings: &GameSettings, libraries: &[PathBuf]) {
     if let Some(name) = &settings.name {
         game.name = name.clone();
     }
-    if let Some(game_dir) = &settings.game_dir {
-        game.game_dir = Some(game_dir.clone());
-        if game.origin == Origin::Configured
-            && game.tools.is_empty()
-            && let Some(install) = game_dir.parent()
-        {
-            game.tools = find_tools(install);
-        }
-    }
     if let Some(executable) = &settings.game_exe {
         game.executable = Some(executable.clone());
-    } else if game.executable.is_none()
-        && let Some(install) = game.game_dir.as_deref().and_then(Path::parent)
-    {
-        game.executable = find_executable(install, &game.id);
+    }
+    if let Some(game_dir) = &settings.game_dir {
+        if game.origin == Origin::Configured {
+            locate(game, game_dir, libraries);
+        } else {
+            game.game_dir = Some(game_dir.clone());
+            game.engine_dir = game_dir.parent().map(Path::to_path_buf);
+        }
     }
     if let Some(bin_dir) = &settings.bin_dir {
         for tool in Tool::ALL {
@@ -418,6 +564,62 @@ mod tests {
             cstrike.editor().unwrap().path,
             cstrike.tools[&Tool::Hammer].path
         );
+    }
+
+    #[test]
+    fn other_games_and_sourcemods_are_found() {
+        let steam = fake_steam();
+        let other = steam.library.join("steamapps/common/Some Game");
+        fs::create_dir_all(other.join("somegame")).unwrap();
+        fs::write(
+            other.join("somegame/gameinfo.txt"),
+            "\"GameInfo\"\n{\n\tgame \"Some Game\"\n}\n",
+        )
+        .unwrap();
+        touch(&other.join("bin/vbsp.exe"));
+        touch(&other.join("platform/gameinfo.txt"));
+        let sourcemod = steam.root.join("steamapps/sourcemods/coolmod");
+        fs::create_dir_all(&sourcemod).unwrap();
+        fs::write(
+            sourcemod.join("gameinfo.txt"),
+            "GameInfo\n{\n\tgame \"Cool Mod\"\n\tFileSystem\n\t{\n\t\tSteamAppId 243750\n\t}\n}\n",
+        )
+        .unwrap();
+        fs::write(
+            steam.root.join("steamapps/appmanifest_243750.acf"),
+            "\"AppState\"\n{\n\t\"appid\"\t\t\"243750\"\n\t\"installdir\"\t\t\"Source SDK Base 2013 Multiplayer\"\n}\n",
+        )
+        .unwrap();
+
+        let environment =
+            Environment::detect_from(Some(steam.root.clone()), &UserConfig::default());
+        let ids: Vec<_> = environment
+            .games
+            .iter()
+            .map(|game| game.id.as_str())
+            .collect();
+        assert_eq!(ids, ["hl2mp", "cstrike", "coolmod", "somegame"]);
+
+        let cool = environment.game("coolmod").unwrap();
+        assert_eq!(cool.name, "Cool Mod");
+        assert!(cool.is_installed());
+        assert!(
+            cool.engine_dir
+                .as_ref()
+                .unwrap()
+                .ends_with("Source SDK Base 2013 Multiplayer")
+        );
+        assert!(
+            cool.tools[&Tool::Vbsp]
+                .path
+                .to_string_lossy()
+                .contains("Source SDK Base 2013 Multiplayer")
+        );
+
+        let some = environment.game("somegame").unwrap();
+        assert_eq!(some.name, "Some Game");
+        assert_eq!(some.engine_dir.as_deref(), Some(other.as_path()));
+        assert_eq!(some.tools[&Tool::Vbsp].path, other.join("bin/vbsp.exe"));
     }
 
     #[test]

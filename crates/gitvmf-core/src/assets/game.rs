@@ -36,8 +36,13 @@ impl GameFiles {
     /// `gameinfo.txt`) and lists its VPK archives. Best effort: unreadable
     /// parts are skipped.
     pub fn load(game_dir: &Path) -> GameFiles {
+        GameFiles::load_on(game_dir, game_dir.parent().unwrap_or(game_dir))
+    }
+
+    /// Like [`GameFiles::load`] for a game whose engine is in another
+    /// folder, such as a mod running on Source SDK Base 2013.
+    pub fn load_on(game_dir: &Path, install: &Path) -> GameFiles {
         let mut files = GameFiles::default();
-        let install = game_dir.parent().unwrap_or(game_dir);
         let text = std::fs::read(game_dir.join("gameinfo.txt")).unwrap_or_default();
         let mut entries = search_paths(&text, game_dir, install);
         if entries.is_empty() {

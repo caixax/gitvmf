@@ -146,19 +146,46 @@ Every path must be a full path. A configured tool whose file does not exist is k
 
 1. **Steam folder**: `steam.path` if set; otherwise, on Windows, the one registered by Steam (`HKCU\Software\Valve\Steam`, then the machine wide keys) or `C:\Program Files (x86)\Steam`; on Linux `~/.local/share/Steam`, `~/.steam/steam` or the Flatpak location. Only a folder containing `steamapps` counts.
 2. **Libraries**: the Steam folder plus those in `steamapps/libraryfolders.vdf` (current and old format), plus `steam.libraries`.
-3. **Games**: each known game is looked up in every library, in the folder named by its app manifest (`appmanifest_<appid>.acf`) or its default folder. It counts as installed only if `<game>/gameinfo.txt` exists.
+3. **Known games**: each known game is looked up in every library, in the folder named by its app manifest (`appmanifest_<appid>.acf`) or its default folder. It counts as installed only if `<game>/gameinfo.txt` exists.
 
-   | Id           | Game                    | App id | Default folder           |
-   | ------------ | ----------------------- | ------ | ------------------------ |
-   | `hl2`        | Half-Life 2             | 220    | Half-Life 2              |
-   | `hl2mp`      | Half-Life 2: Deathmatch | 320    | Half-Life 2 Deathmatch   |
-   | `cstrike`    | Counter-Strike: Source  | 240    | Counter-Strike Source    |
-   | `dod`        | Day of Defeat: Source   | 300    | Day of Defeat Source     |
-   | `tf`         | Team Fortress 2         | 440    | Team Fortress 2          |
-   | `portal`     | Portal                  | 400    | Portal                   |
-   | `portal2`    | Portal 2                | 620    | Portal 2                 |
-   | `left4dead2` | Left 4 Dead 2           | 550    | Left 4 Dead 2            |
-   | `garrysmod`  | Garry's Mod             | 4000   | GarrysMod                |
+   | Id | Game | App id | Default folder |
+   | -- | ---- | ------ | -------------- |
+   | `hl2` | Half-Life 2 | 220 | Half-Life 2 |
+   | `episodic` | Half-Life 2: Episode One | 380 | Half-Life 2 |
+   | `ep2` | Half-Life 2: Episode Two | 420 | Half-Life 2 |
+   | `lostcoast` | Half-Life 2: Lost Coast | 340 | Half-Life 2 |
+   | `hl1` | Half-Life: Source | 280 | Half-Life 2 |
+   | `hl1mp` | Half-Life Deathmatch: Source | 360 | Half-Life 1 Source Deathmatch |
+   | `hl2mp` | Half-Life 2: Deathmatch | 320 | Half-Life 2 Deathmatch |
+   | `cstrike` | Counter-Strike: Source | 240 | Counter-Strike Source |
+   | `dod` | Day of Defeat: Source | 300 | Day of Defeat Source |
+   | `tf` | Team Fortress 2 | 440 | Team Fortress 2 |
+   | `portal` | Portal | 400 | Portal |
+   | `portal2` | Portal 2 | 620 | Portal 2 |
+   | `portal_stories` | Portal Stories: Mel | 317400 | Portal Stories Mel |
+   | `portalreloaded` | Portal Reloaded | 1255980 | Portal Reloaded |
+   | `left4dead` | Left 4 Dead | 500 | left 4 dead |
+   | `left4dead2` | Left 4 Dead 2 | 550 | Left 4 Dead 2 |
+   | `swarm` | Alien Swarm | 630 | Alien Swarm |
+   | `reactivedrop` | Alien Swarm: Reactive Drop | 563560 | Alien Swarm Reactive Drop |
+   | `garrysmod` | Garry's Mod | 4000 | GarrysMod |
+   | `bms` | Black Mesa | 362890 | Black Mesa |
+   | `momentum` | Momentum Mod | 669270 | Momentum Mod Playtest |
+   | `synergy` | Synergy | 17520 | Synergy |
+   | `fof` | Fistful of Frags | 265630 | Fistful of Frags |
+   | `nmrih` | No More Room in Hell | 224260 | nmrih |
+   | `zps` | Zombie Panic! Source | 17500 | Zombie Panic Source |
+   | `pvkii` | Pirates, Vikings and Knights II | 17570 | Pirates, Vikings, and Knights II |
+   | `insurgency` | Insurgency | 222880 | insurgency2 |
+   | `doi` | Day of Infamy | 447820 | dayofinfamy |
+   | `neotokyosource` | NEOTOKYO | 244630 | NEOTOKYO |
+   | `nucleardawn` | Nuclear Dawn | 17710 | Nuclear Dawn |
+   | `dinodday` | Dino D-Day | 70000 | Dino D-Day |
+   | `EZ2` | Entropy : Zero 2 | 1583720 | EntropyZero2 |
+
+   **Other games and mods** are found too: every folder with a `gameinfo.txt` one level inside an installed app (`steamapps/common/<app>/<game>`) and every mod in `steamapps/sourcemods`. The id is the folder name and the name comes from the `game` line of `gameinfo.txt`. Extra content folders of a game (`update`, `*_dlc*`, or a folder with the same game name next to a game already found) are skipped. A mod whose folder has no engine next to it (no `bin` folder, as with sourcemods) runs on the Steam app named by `SteamAppId` in its `gameinfo.txt`, such as Source SDK Base 2013; that app's folder is used for the search paths of `gameinfo.txt` and for the tools.
+
+   Games outside the Steam libraries are added with `games.<id>.game_dir`, or in the desktop app with File > Options > Add a game.
 
 4. **Tools**: `hammer.exe`, `hammerplusplus.exe`, `vbsp.exe`, `vvis.exe`, `vrad.exe` and `bspzip.exe` are searched in `bin/x64`, `bin/win64` and `bin` of the game install, in that order. Tools still missing are searched in Source SDK Base 2013 (Multiplayer or Singleplayer) for the games that can use it.
 5. **Editor**: a configured `hammer` wins; otherwise Hammer++ when installed, otherwise Hammer.

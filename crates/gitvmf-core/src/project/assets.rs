@@ -57,8 +57,13 @@ impl Project {
             .environment()
             .game(&self.config.project.game)
             .filter(|game| game.is_installed())
-            .and_then(|game| game.game_dir.as_deref())
-            .map(GameFiles::load);
+            .and_then(|game| {
+                let game_dir = game.game_dir.as_deref()?;
+                Some(match game.engine_dir.as_deref() {
+                    Some(engine) => GameFiles::load_on(game_dir, engine),
+                    None => GameFiles::load(game_dir),
+                })
+            });
         Ok(scan(&self.root, &maps, game.as_ref()))
     }
 
