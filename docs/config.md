@@ -76,7 +76,7 @@ What counts as editor state: data Hammer changes on every save that is not store
 
 ### `[compile.<profile>]`
 
-Each section defines a compile profile, such as `final` or `fast`. Profile names may use letters, digits, `-` and `_`.
+Each section defines a compile profile, such as `final` or `fast`. Profile names may use letters, digits, `-` and `_`. `gitvmf compile` uses `fast` unless told otherwise (else `final`, else the first profile) and `gitvmf release` uses `final`. Options are split on spaces.
 
 | Setting    | Type    | Default | Meaning |
 | ---------- | ------- | ------- | ------- |
@@ -136,6 +136,7 @@ In TOML, single quotes keep backslashes as they are, which suits Windows paths. 
 | `games.<id>.vvis`     | path | The vvis executable. |
 | `games.<id>.vrad`     | path | The vrad executable. |
 | `games.<id>.bspzip`   | path | The bspzip executable. |
+| `games.<id>.game_exe` | path | The game program, used to build cubemaps. Detected in the game folder when not set. |
 
 Every path must be a full path. A configured tool whose file does not exist is kept and shown as "file not found" by `gitvmf config user`.
 

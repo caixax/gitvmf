@@ -2,7 +2,7 @@
 
 Version control for Source engine map projects made with Hammer.
 
-> **Status: early development.** The command line tool can create projects, save versions, list and show them, and describe map changes object by object (with a visual diff map for Hammer). Opening and saving a map in Hammer without edits is not a change. Branches, tags, a per-object blame and asset tracking (stock or custom content, gitvmf.lock, local or Git LFS storage) are in place too. Compiling, merging and the desktop application come next.
+> **Status: early development.** The command line tool can create projects, save versions, list and show them, and describe map changes object by object (with a visual diff map for Hammer). Opening and saving a map in Hammer without edits is not a change. Branches, tags, a per-object blame and asset tracking (stock or custom content, gitvmf.lock, local or Git LFS storage) are in place too. Maps compile with the game tools (leaks and missing content reported, custom assets packed) and releases are tagged with a changelog and an archive. Merging, snapshots, remotes and the desktop application come next.
 
 ## Why
 
@@ -31,6 +31,8 @@ gitvmf log                      # the saved versions
 gitvmf blame door_main          # who changed this entity, and when
 gitvmf branch new lights --switch
 gitvmf assets scan               # find the materials, models and sounds the maps need
+gitvmf compile                   # vbsp, vvis and vrad with the fast profile
+gitvmf release 1.0.0            # compile, changelog, tag and archive
 gitvmf config user              # your name, Steam, games and tools found
 gitvmf config user set name "Your Name"
 ```

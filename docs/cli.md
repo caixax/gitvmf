@@ -221,6 +221,34 @@ Finds every material, texture, model and sound the maps need and tells custom, s
 
 `scan` writes `gitvmf.lock` and prints how many assets of each kind were found, then the missing ones with what needs them. `check` (the default) changes nothing: it lists missing assets, custom assets that changed since `gitvmf.lock` was written or are not in it yet, and lock entries no map needs anymore, and fails (exit code 1) when something is missing or the lock is out of date. Both warn when the game is not installed, since stock assets cannot be recognized then. With `--json`, `scan` prints every asset and `check` prints the lists.
 
+## `gitvmf compile`
+
+```
+gitvmf compile [--profile <name>] [--map <path>]... [--cubemaps | --no-cubemaps] [--quiet] [--json]
+```
+
+Compiles the maps listed in `project.maps` (or the ones given with `--map`) for the project's game: vbsp, then vvis, then vrad, each with `-game <game folder>` and the options of the compile profile (see [config.md](config.md)). Without `--profile`, the `fast` profile is used, else `final`, else the first one defined. The compiled map (`.bsp`) is written next to the map source and is never saved in history.
+
+The compilers' output is shown as it comes, with problems in color; `--quiet` shows only the step headers and the problems. Each map ends with one line: `OK` with the compiled map and the time taken, `LEAK` with the pointfile to load in Hammer (Map > Load Pointfile) to find the hole, or `FAILED` with the step that failed and its last output lines. Missing materials, missing models and errors found in the output are listed after it. A failed step or a leak stops that map. The command exits with code 1 when a map did not compile.
+
+When the profile has `pack = true`, the custom assets the map needs (see [assets.md](assets.md)) are packed into the compiled map with bspzip; missing assets are noted.
+
+Cubemaps are **experimental**: with `--cubemaps` (or `cubemaps = true` in the profile), the compiled map is copied to the game's `maps` folder and the game is started with `-buildcubemaps`, which builds them and quits; the map is then copied back. The game program is found in the game folder or set with `gitvmf config user set games.<id>.game_exe <path>`. `--no-cubemaps` skips them.
+
+## `gitvmf release`
+
+```
+gitvmf release <version> [--profile <name>] [--readme <file>] [--cubemaps | --no-cubemaps] [--quiet] [--json]
+```
+
+Publishes a version of the maps. The version is three numbers such as `1.0.0`, optionally followed by a suffix such as `-beta.1` (a leading `v` is accepted). The release:
+
+1. refuses to start with unsaved changes or when the tag `v<version>` exists,
+2. compiles every map with the `final` profile (or `--profile`) and stops, without saving or tagging anything, when a map does not compile cleanly: a failed step, a leak, a missing material or model, or an error,
+3. adds a section to `CHANGELOG.md` with the date and one line per version saved since the previous release (`- Faster door (46a9acc)`), and saves it as `Release v<version>`,
+4. tags that version `v<version>`, with the changelog section as message,
+5. writes `releases/<title>_v<version>.zip` with the compiled maps under `maps/` and, with `--readme`, the readme as `README.txt`. The `releases` folder is never saved in history.
+
 ## `gitvmf config`
 
 ```
