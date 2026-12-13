@@ -1063,3 +1063,103 @@ fn lfs_assets_travel_with_push_and_clone() {
         stdout(&output)
     );
 }
+
+#[test]
+fn update_installs_a_signed_release() {
+    use ed25519_dalek::{Signer, SigningKey};
+
+    let Some(platform) = gitvmf_core::update::platform() else {
+        return;
+    };
+    let env = TestEnv::with_identity();
+    let hex = |bytes: &[u8]| bytes.iter().map(|b| format!("{b:02x}")).collect::<String>();
+    let key = SigningKey::from_bytes(&[42; 32]);
+    let exe_name = if cfg!(windows) {
+        "gitvmf.exe"
+    } else {
+        "gitvmf"
+    };
+    let installed = env.path("install").join(exe_name);
+    fs::create_dir_all(env.path("install")).unwrap();
+    fs::copy(env!("CARGO_BIN_EXE_gitvmf"), &installed).unwrap();
+    // The "new version": the same program with extra bytes at the end.
+    let mut new = fs::read(env!("CARGO_BIN_EXE_gitvmf")).unwrap();
+    new.extend_from_slice(b"\0gitvmf update test");
+    write_bytes(&env.path("server").join(exe_name), &new);
+    let url = |name: &str| {
+        let path = env.path("server").join(name);
+        format!(
+            "file:///{}",
+            path.to_str()
+                .unwrap()
+                .replace('\\', "/")
+                .trim_start_matches('/')
+        )
+    };
+    let publish = |version: &str, sign: bool| {
+        let manifest = format!(
+            r#"{{"format":1,"version":"{version}","published":"2026-12-13T00:00:00Z","files":[{{"name":"{exe_name}","kind":"cli","platform":"{platform}","url":"{}","sha256":"{}","size":{}}}]}}"#,
+            url(exe_name),
+            gitvmf_core::assets::sha256_hex(&new),
+            new.len()
+        );
+        let signed = if sign {
+            manifest.clone()
+        } else {
+            manifest.replace("\"format\":1", "\"format\":1 ")
+        };
+        write_bytes(&env.path("server/manifest.json"), manifest.as_bytes());
+        write_bytes(
+            &env.path("server/manifest.json.sig"),
+            hex(&key.sign(signed.as_bytes()).to_bytes()).as_bytes(),
+        );
+    };
+    let run = |args: &[&str]| {
+        env.command(installed.to_str().unwrap())
+            .args(args)
+            .env("GITVMF_UPDATE_URL", url("manifest.json"))
+            .env(
+                "GITVMF_UPDATE_PUBLIC_KEY",
+                hex(&key.verifying_key().to_bytes()),
+            )
+            .output()
+            .unwrap()
+    };
+
+    publish("0.0.1", true);
+    assert!(stdout(&run(&["update"])).contains("You have the latest version"));
+    publish("99.0.0", false);
+    let output = run(&["update", "--check"]);
+    assert_eq!(output.status.code(), Some(1));
+    assert!(
+        stderr(&output).contains("could not be verified"),
+        "{}",
+        stderr(&output)
+    );
+    publish("99.0.0", true);
+    let output = run(&["update", "--check"]);
+    assert_success(&output);
+    assert!(
+        stdout(&output).contains("gitvmf 99.0.0 is available"),
+        "{}",
+        stdout(&output)
+    );
+    assert_ne!(fs::read(&installed).unwrap(), new);
+    let output = run(&["update"]);
+    assert_success(&output);
+    assert!(
+        stdout(&output).contains("Updated gitvmf to 99.0.0"),
+        "{}",
+        stdout(&output)
+    );
+    assert_eq!(fs::read(&installed).unwrap(), new);
+    // The new program runs, and cleans up what the update left behind.
+    assert_success(&run(&["--version"]));
+    assert_success(&run(&["config", "user"]));
+    assert!(!env.path("install").join(format!("{exe_name}.old")).exists());
+}
+
+fn write_bytes(path: &Path, bytes: &[u8]) {
+    fs::create_dir_all(path.parent().unwrap()).unwrap();
+    fs::write(path, bytes).unwrap();
+}

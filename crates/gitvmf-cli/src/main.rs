@@ -12,6 +12,7 @@ mod refs;
 mod remote;
 mod snapshot;
 mod status;
+mod update;
 
 use std::path::PathBuf;
 use std::process::ExitCode;
@@ -68,6 +69,8 @@ enum Command {
     Tag(refs::TagArgs),
     /// Merge another branch into the current one, object by object.
     Merge(refs::MergeArgs),
+    /// Install the latest version of gitvmf.
+    Update(update::UpdateArgs),
     /// List, add and remove remotes (servers that keep a copy of the project).
     Remote(remote::RemoteArgs),
     /// Send the saved versions of the current branch to a remote.
@@ -115,6 +118,9 @@ fn run(cli: Cli) -> Result<()> {
     let interactive = !matches!(cli.command, Command::Filter(_))
         && std::io::IsTerminal::is_terminal(&std::io::stdin());
     session = session.with_prompts(interactive);
+    if !matches!(cli.command, Command::Filter(_) | Command::Update(_)) {
+        update::offer(&session);
+    }
     if let Ok(executable) = std::env::current_exe() {
         session = session.with_driver_program(driver_program(&executable));
     }
@@ -132,6 +138,7 @@ fn run(cli: Cli) -> Result<()> {
         Command::Branch(args) => refs::branch(&session, &dir, args),
         Command::Tag(args) => refs::tag(&session, &dir, args),
         Command::Merge(args) => refs::merge(&session, &dir, args),
+        Command::Update(args) => update::run(&session, args),
         Command::Remote(args) => remote::remote(&session, &dir, args),
         Command::Push(args) => remote::push(&session, &dir, args),
         Command::Pull(args) => remote::pull(&session, &dir, args),

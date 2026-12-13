@@ -615,6 +615,7 @@ dependencies = [
  "anstyle",
  "anyhow",
  "clap",
+ "ed25519-dalek",
  "gitvmf-core",
  "serde",
  "serde_json",
