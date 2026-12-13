@@ -70,6 +70,8 @@ pub enum Action {
     InstallUpdate,
     /// Asks for a game folder and adds it to the settings.
     AddGame,
+    /// Builds the 3D view of a map change.
+    LoadScene(crate::viewer::SceneKey),
     SaveSettings {
         name: String,
         email: String,
@@ -130,6 +132,8 @@ pub struct ViewState {
     pub branch_filter: String,
     pub project_filter: String,
     pub last_fetch: Option<std::time::Instant>,
+    /// Whether map changes are shown in 3D instead of as a list.
+    pub diff_3d: bool,
 }
 
 pub struct App {
@@ -154,6 +158,8 @@ pub struct App {
     pub logo: Option<egui::TextureHandle>,
     /// Material pictures of the open project.
     pub previews: crate::previews::Previews,
+    /// The 3D view of map changes.
+    pub viewer: crate::viewer::Viewer,
 }
 
 impl App {
@@ -181,6 +187,12 @@ impl App {
             dark: None,
             logo: None,
             previews: Default::default(),
+            viewer: crate::viewer::Viewer::new(cc.wgpu_render_state.as_ref().is_some_and(
+                |render_state| {
+                    crate::viewer::render::install(render_state);
+                    true
+                },
+            )),
         };
         if let Some(cli) = crate::worker::cli_program() {
             gitvmf_core::update::remove_leftovers(&cli);
@@ -242,6 +254,7 @@ impl App {
                             app.gui.save();
                         }
                         app.project = Some(project);
+                        app.viewer.invalidate();
                         app.after_load(opening);
                     }
                     Err(message) => {
@@ -628,6 +641,19 @@ impl App {
             }
             Action::CheckUpdates { manual } => self.check_updates(manual),
             Action::InstallUpdate => self.install_update(),
+            Action::LoadScene(key) => {
+                let Some(root) = self.root() else { return };
+                self.worker.spawn("Building the 3D view", move |session, _| {
+                    let result = Project::open(session, &root)
+                        .and_then(|project| match &key.commit {
+                            Some(commit) => project.version_scene(commit, &key.path),
+                            None => project.scene(None, None, &key.path),
+                        })
+                        .map(crate::viewer::Loaded::new)
+                        .map_err(|error| error.to_string());
+                    Box::new(move |app: &mut App| app.viewer.finish(key, result))
+                });
+            }
             Action::AddGame => {
                 let Some(dir) =
                     pick_folder("Choose the game folder, the one with gameinfo.txt")

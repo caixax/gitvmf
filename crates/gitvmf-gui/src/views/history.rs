@@ -2,6 +2,8 @@
 
 use eframe::egui::{self, Align2, Color32, Frame, Margin, Stroke, Ui, pos2};
 
+use gitvmf_core::project::FileCategory;
+
 use super::diff;
 use crate::app::{Action, App};
 use crate::data::{now, relative_time};
@@ -188,7 +190,22 @@ pub fn main(app: &mut App, ui: &mut Ui) {
         .and_then(|path| files.iter().find(|file| &file.path == path))
         .or_else(|| files.first());
     if let Some(file) = selected {
-        diff::header(ui, &file.path, file.kind, |_| {});
-        diff::body(ui, file, &app.previews);
+        let is_map = file.category == FileCategory::Map;
+        diff::header(ui, &file.path, file.kind, |ui| {
+            if is_map {
+                diff::mode_switch(ui, &mut app.view.diff_3d);
+            }
+        });
+        if is_map && app.view.diff_3d {
+            let key = crate::viewer::SceneKey {
+                commit: Some(id.clone()),
+                path: file.path.clone(),
+            };
+            let mut actions = Vec::new();
+            app.viewer.show(ui, file, key, &mut actions);
+            app.actions.extend(actions);
+        } else {
+            diff::body(ui, file, &app.previews);
+        }
     }
 }

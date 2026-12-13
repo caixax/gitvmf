@@ -20,6 +20,25 @@ pub fn header(ui: &mut Ui, path: &str, kind: ChangeKind, extra: impl FnOnce(&mut
     });
 }
 
+/// The List and 3D switch of a map diff.
+pub fn mode_switch(ui: &mut Ui, three_d: &mut bool) {
+    ui.horizontal(|ui| {
+        ui.spacing_mut().item_spacing.x = 2.0;
+        // In a right to left row the first button ends up on the right.
+        let mut buttons = [
+            (false, "List", "What changed, object by object"),
+            (true, "3D", "The changed brushes and entities in 3D"),
+        ];
+        if ui.layout().prefer_right_to_left() {
+            buttons.reverse();
+        }
+        for (value, label, hint) in buttons {
+            ui.selectable_value(three_d, value, label)
+                .on_hover_text(hint);
+        }
+    });
+}
+
 /// The body of a diff.
 pub fn body(ui: &mut Ui, file: &FileDiff, previews: &Previews) {
     if let Some(error) = &file.error {

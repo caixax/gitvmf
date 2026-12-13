@@ -178,8 +178,18 @@ pub fn main(app: &mut App, ui: &mut Ui) {
                 if is_map && ui.button("Open in Hammer").clicked() {
                     actions.push(Action::OpenInHammer(path.clone()));
                 }
+                if is_map {
+                    diff::mode_switch(ui, &mut app.view.diff_3d);
+                }
             });
             match project.changes.iter().find(|file| file.path == change.path) {
+                Some(file) if is_map && app.view.diff_3d => {
+                    let key = crate::viewer::SceneKey {
+                        commit: None,
+                        path: file.path.clone(),
+                    };
+                    app.viewer.show(ui, file, key, &mut actions);
+                }
                 Some(file) => diff::body(ui, file, &app.previews),
                 None if app.loading => widgets::empty_state(ui, "Reading the changes...", ""),
                 None => widgets::empty_state(ui, "This file changed", ""),

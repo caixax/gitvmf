@@ -16,6 +16,7 @@ mod screenshots;
 mod state;
 mod theme;
 mod toolbar;
+mod viewer;
 mod views;
 mod widgets;
 mod worker;
