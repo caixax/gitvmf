@@ -4,6 +4,7 @@ use eframe::egui::{self, Align2, CornerRadius, Frame, Margin, Sense, Ui, Vec2, p
 use gitvmf_core::diff::{DiffLine, LineKind, format_point, render};
 use gitvmf_core::project::{ChangeKind, FileCategory, FileDiff};
 
+use crate::previews::Previews;
 use crate::{icons, theme, widgets};
 
 /// The header above a diff: badge and path.
@@ -20,7 +21,7 @@ pub fn header(ui: &mut Ui, path: &str, kind: ChangeKind, extra: impl FnOnce(&mut
 }
 
 /// The body of a diff.
-pub fn body(ui: &mut Ui, file: &FileDiff) {
+pub fn body(ui: &mut Ui, file: &FileDiff, previews: &Previews) {
     if let Some(error) = &file.error {
         message(ui, "This map cannot be compared", error);
         return;
@@ -43,7 +44,7 @@ pub fn body(ui: &mut Ui, file: &FileDiff) {
                                     widgets::muted(ui, summary);
                                 });
                             for line in &lines {
-                                diff_line(ui, line);
+                                diff_line(ui, line, previews);
                             }
                         });
                 });
@@ -76,7 +77,7 @@ fn message(ui: &mut Ui, title: &str, text: &str) {
     widgets::empty_state(ui, title, text);
 }
 
-fn diff_line(ui: &mut Ui, line: &DiffLine) {
+fn diff_line(ui: &mut Ui, line: &DiffLine, previews: &Previews) {
     let (kind, indent, text) = (line.kind, line.indent, line.text.as_str());
     let (background, gutter_fill, marker_color) = match kind {
         LineKind::Added => (
@@ -107,7 +108,9 @@ fn diff_line(ui: &mut Ui, line: &DiffLine) {
             wrap_width,
         )
     });
-    let height = galley.size().y + 8.0;
+    let text_height = galley.size().y + 8.0;
+    let pictures_height = if line.materials.is_empty() { 0.0 } else { 46.0 };
+    let height = text_height + pictures_height;
     let (rect, _) = ui.allocate_exact_size(Vec2::new(ui.available_width(), height), Sense::hover());
     let painter = ui.painter_at(rect);
     painter.rect_filled(rect, CornerRadius::ZERO, background);
@@ -122,6 +125,23 @@ fn diff_line(ui: &mut Ui, line: &DiffLine) {
     );
     let left = gutter.right() + 12.0 + indent as f32 * 18.0;
     painter.galley(pos2(left, rect.top() + 4.0), galley, theme::p().text);
+    if !line.materials.is_empty() {
+        let row = egui::Rect::from_min_max(
+            pos2(left, rect.top() + text_height),
+            pos2(rect.right() - 8.0, rect.bottom() - 6.0),
+        );
+        let mut child = ui.new_child(
+            egui::UiBuilder::new()
+                .max_rect(row)
+                .layout(egui::Layout::left_to_right(egui::Align::Center)),
+        );
+        for (old, new) in &line.materials {
+            previews.thumbnail(&mut child, old, 38.0);
+            child.label(egui::RichText::new("→").color(theme::p().text_muted));
+            previews.thumbnail(&mut child, new, 38.0);
+            child.add_space(14.0);
+        }
+    }
     if let Some(position) = line.position {
         copy_button(ui, rect, &format_point(position));
     }

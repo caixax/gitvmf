@@ -117,6 +117,7 @@ pub fn sidebar(app: &mut App, ui: &mut Ui) {
 }
 
 pub fn main(app: &mut App, ui: &mut Ui) {
+    let previews = &app.previews;
     let (Some(scan), Some(check)) = (&app.view.scan, &app.view.assets) else {
         let text = if app.worker.is_running("Checking assets") {
             "Checking the assets..."
@@ -203,7 +204,17 @@ pub fn main(app: &mut App, ui: &mut Ui) {
                     body.rows(24.0, entries.len(), |mut row| {
                         let (path, entry) = &entries[row.index()];
                         row.col(|ui| {
-                            ui.label(path);
+                            let picture = path.ends_with(".vmt") || path.ends_with(".vtf");
+                            let missing =
+                                entry.is_some_and(|entry| entry.status == AssetStatus::Missing);
+                            ui.horizontal(|ui| {
+                                if picture && !missing {
+                                    previews.thumbnail(ui, path, 20.0);
+                                } else {
+                                    ui.add_space(20.0);
+                                }
+                                ui.label(path);
+                            });
                         });
                         row.col(|ui| {
                             if let Some(entry) = entry {

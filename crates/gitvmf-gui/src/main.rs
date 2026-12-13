@@ -10,6 +10,7 @@ mod data;
 mod dialogs;
 mod icons;
 mod logo;
+mod previews;
 #[cfg(test)]
 mod screenshots;
 mod state;

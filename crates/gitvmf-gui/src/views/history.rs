@@ -189,6 +189,6 @@ pub fn main(app: &mut App, ui: &mut Ui) {
         .or_else(|| files.first());
     if let Some(file) = selected {
         diff::header(ui, &file.path, file.kind, |_| {});
-        diff::body(ui, file);
+        diff::body(ui, file, &app.previews);
     }
 }

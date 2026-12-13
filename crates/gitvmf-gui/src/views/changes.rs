@@ -180,7 +180,7 @@ pub fn main(app: &mut App, ui: &mut Ui) {
                 }
             });
             match project.changes.iter().find(|file| file.path == change.path) {
-                Some(file) => diff::body(ui, file),
+                Some(file) => diff::body(ui, file, &app.previews),
                 None if app.loading => widgets::empty_state(ui, "Reading the changes...", ""),
                 None => widgets::empty_state(ui, "This file changed", ""),
             }

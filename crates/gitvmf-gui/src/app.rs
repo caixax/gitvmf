@@ -152,6 +152,8 @@ pub struct App {
     dark: Option<bool>,
     /// The logo picture, made when first shown.
     pub logo: Option<egui::TextureHandle>,
+    /// Material pictures of the open project.
+    pub previews: crate::previews::Previews,
 }
 
 impl App {
@@ -178,6 +180,7 @@ impl App {
             title: String::new(),
             dark: None,
             logo: None,
+            previews: Default::default(),
         };
         if let Some(cli) = crate::worker::cli_program() {
             gitvmf_core::update::remove_leftovers(&cli);
@@ -906,6 +909,7 @@ impl eframe::App for App {
         for action in std::mem::take(&mut self.actions) {
             self.run(action);
         }
+        crate::previews::load(self);
         if !self.actions.is_empty() || !self.worker.running().is_empty() {
             ctx.request_repaint_after(std::time::Duration::from_millis(80));
         }
