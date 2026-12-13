@@ -9,11 +9,25 @@ use serde::{Deserialize, Serialize};
 const FILE: &str = "gui.json";
 const MAX_RECENT: usize = 20;
 
+/// Light or dark colors.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Appearance {
+    /// Follow the system setting.
+    #[default]
+    System,
+    Light,
+    Dark,
+}
+
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct GuiState {
     /// Project folders, most recent first.
     #[serde(default)]
     pub recent: Vec<PathBuf>,
+    /// Light, dark, or as the system.
+    #[serde(default)]
+    pub appearance: Appearance,
 }
 
 impl GuiState {

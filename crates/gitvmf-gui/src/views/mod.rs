@@ -10,15 +10,17 @@ use eframe::egui::{self, Frame, Margin, Ui};
 
 use crate::app::{Action, App, Tab};
 use crate::dialogs::Dialog;
+use crate::state::Appearance;
 use crate::widgets::{self, Tone};
 use crate::{icons, theme};
 
 pub fn menu_bar(app: &mut App, ui: &mut Ui) {
     let has_project = app.project.is_some();
     let mut actions = Vec::new();
+    let mut appearance = None;
     egui::MenuBar::new().ui(ui, |ui| {
         ui.menu_button("File", |ui| {
-            item(ui, "New project...", None, true, || {
+            item(ui, "Add a map folder...", None, true, || {
                 actions.push(Action::Open(Dialog::new_project()))
             });
             item(ui, "Open project...", Some("Ctrl+O"), true, || {
@@ -26,6 +28,26 @@ pub fn menu_bar(app: &mut App, ui: &mut Ui) {
             });
             item(ui, "Clone project...", None, true, || {
                 actions.push(Action::Open(Dialog::clone_project()))
+            });
+            let recent: Vec<_> = app.gui.recent.iter().take(10).cloned().collect();
+            ui.add_enabled_ui(!recent.is_empty(), |ui| {
+                ui.menu_button("Open recent", |ui| {
+                    for root in &recent {
+                        let name = root.file_name().map_or_else(
+                            || root.display().to_string(),
+                            |name| name.to_string_lossy().into_owned(),
+                        );
+                        let button =
+                            egui::Button::new(name).shortcut_text(root.display().to_string());
+                        if ui.add(button).clicked() {
+                            actions.push(Action::OpenProject(root.clone()));
+                        }
+                    }
+                    ui.separator();
+                    if ui.button("Clear the list").clicked() {
+                        actions.push(Action::ClearRecent);
+                    }
+                });
             });
             ui.separator();
             item(ui, "Export for a helper...", None, has_project, || {
@@ -41,7 +63,7 @@ pub fn menu_bar(app: &mut App, ui: &mut Ui) {
             });
             ui.separator();
             item(ui, "Options...", None, true, || {
-                actions.push(Action::Open(Dialog::settings()))
+                actions.push(Action::Open(Dialog::settings(app.gui.appearance)))
             });
             ui.separator();
             if ui.button("Exit").clicked() {
@@ -62,6 +84,18 @@ pub fn menu_bar(app: &mut App, ui: &mut Ui) {
                     app.tab = tab;
                 }
             }
+            ui.separator();
+            ui.menu_button("Appearance", |ui| {
+                for (choice, label) in [
+                    (Appearance::System, "Follow the system"),
+                    (Appearance::Light, "Light"),
+                    (Appearance::Dark, "Dark"),
+                ] {
+                    if ui.radio(app.gui.appearance == choice, label).clicked() {
+                        appearance = Some(choice);
+                    }
+                }
+            });
             ui.separator();
             item(ui, "Refresh", Some("F5"), has_project, || {
                 actions.push(Action::Refresh)
@@ -153,6 +187,9 @@ pub fn menu_bar(app: &mut App, ui: &mut Ui) {
             });
         });
     });
+    if let Some(choice) = appearance {
+        app.set_appearance(choice);
+    }
     app.actions.extend(actions);
 }
 
@@ -277,26 +314,28 @@ pub fn welcome(app: &mut App, ui: &mut Ui) {
         ui.add_space(4.0);
         ui.label(
             egui::RichText::new("Add a map project to gitvmf to save versions, compare them object by object and work together.")
-                .color(theme::TEXT_MUTED),
+                .color(theme::p().text_muted),
         );
         ui.add_space(20.0);
-        Frame::new().fill(theme::BG).stroke(egui::Stroke::new(1.0, theme::BORDER)).corner_radius(6).show(ui, |ui| {
+        Frame::new().fill(theme::p().bg).stroke(egui::Stroke::new(1.0, theme::p().border)).corner_radius(6).show(ui, |ui| {
             ui.set_width(ui.available_width());
             for (title, text, action) in [
-                ("Create a new project", "Start versioning a folder with your map sources.", Action::Open(Dialog::new_project())),
+                ("Add a map folder", "Turn a folder with your VMF files into a project. Nothing is moved.", Action::Open(Dialog::new_project())),
                 ("Open a project", "Open a folder that already has a gitvmf.toml.", Action::Open(Dialog::open_project())),
                 ("Clone a project", "Copy a project from GitHub, Forgejo, Gitea or another server.", Action::Open(Dialog::clone_project())),
             ] {
                 let row = widgets::list_row(ui, 56.0, false, true, |painter, rect, color| {
-                    icons::folder(painter, icons::slot(rect, 18.0, 18.0), theme::TEXT_MUTED);
+                    icons::folder(painter, icons::slot(rect, 18.0, 18.0), theme::p().text_muted);
                     painter.text(egui::pos2(rect.left() + 52.0, rect.center().y - 9.0), egui::Align2::LEFT_CENTER, title, theme::strong(14.0), color);
-                    painter.text(egui::pos2(rect.left() + 52.0, rect.center().y + 10.0), egui::Align2::LEFT_CENTER, text, theme::body(12.0), theme::TEXT_MUTED);
+                    painter.text(egui::pos2(rect.left() + 52.0, rect.center().y + 10.0), egui::Align2::LEFT_CENTER, text, theme::body(12.0), theme::p().text_muted);
                 });
                 if row.on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
                     actions.push(action);
                 }
             }
         });
+        ui.add_space(8.0);
+        widgets::muted(ui, "You can also drop a folder on this window.");
         if !app.gui.recent.is_empty() {
             ui.add_space(18.0);
             ui.horizontal(|ui| {
@@ -304,8 +343,8 @@ pub fn welcome(app: &mut App, ui: &mut Ui) {
             });
             ui.add_space(4.0);
             Frame::new()
-                .fill(theme::BG)
-                .stroke(egui::Stroke::new(1.0, theme::BORDER))
+                .fill(theme::p().bg)
+                .stroke(egui::Stroke::new(1.0, theme::p().border))
                 .corner_radius(6)
                 .inner_margin(Margin::ZERO)
                 .show(ui, |ui| {
@@ -315,7 +354,7 @@ pub fn welcome(app: &mut App, ui: &mut Ui) {
                         let path = root.to_string_lossy().into_owned();
                         let row = widgets::list_row(ui, 40.0, false, true, |painter, rect, color| {
                             painter.text(egui::pos2(rect.left() + 14.0, rect.center().y), egui::Align2::LEFT_CENTER, &name, theme::strong(13.0), color);
-                            painter.text(egui::pos2(rect.right() - 14.0, rect.center().y), egui::Align2::RIGHT_CENTER, &path, theme::body(11.0), theme::TEXT_MUTED);
+                            painter.text(egui::pos2(rect.right() - 14.0, rect.center().y), egui::Align2::RIGHT_CENTER, &path, theme::body(11.0), theme::p().text_muted);
                         });
                         if row.on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
                             actions.push(Action::OpenProject(root.clone()));

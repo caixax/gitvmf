@@ -16,7 +16,7 @@ use gitvmf_vcs::Commit;
 
 use crate::data::{self, ProjectData};
 use crate::dialogs::{self, Dialog};
-use crate::state::GuiState;
+use crate::state::{Appearance, GuiState};
 use crate::worker::{Apply, Progress, Worker};
 use crate::{theme, toolbar, views};
 
@@ -27,7 +27,11 @@ pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 /// run after the frame, most of them in the background.
 pub enum Action {
     OpenProject(PathBuf),
+    /// A folder picked or dropped: opened when it is a project, offered
+    /// to be added otherwise.
+    OpenFolder(PathBuf),
     ForgetProject(PathBuf),
+    ClearRecent,
     Refresh,
     Fetch,
     Push,
@@ -68,6 +72,7 @@ pub enum Action {
         name: String,
         email: String,
         check_updates: bool,
+        appearance: Appearance,
     },
 }
 
@@ -141,11 +146,13 @@ pub struct App {
     pub branch_menu: bool,
     focused: bool,
     title: String,
+    /// Whether the dark palette is applied, once applied.
+    dark: Option<bool>,
 }
 
 impl App {
     pub fn new(cc: &eframe::CreationContext<'_>) -> App {
-        theme::apply(&cc.egui_ctx);
+        theme::install_fonts(&cc.egui_ctx);
         let gui = GuiState::load();
         let mut app = App {
             worker: Worker::new(cc.egui_ctx.clone()),
@@ -163,6 +170,7 @@ impl App {
             branch_menu: false,
             focused: true,
             title: String::new(),
+            dark: None,
         };
         if let Some(cli) = crate::worker::cli_program() {
             gitvmf_core::update::remove_leftovers(&cli);
@@ -175,7 +183,7 @@ impl App {
             .map(PathBuf::from)
             .or_else(|| app.gui.recent.first().cloned());
         if let Some(root) = start {
-            app.actions.push(Action::OpenProject(root));
+            app.actions.push(Action::OpenFolder(root));
         }
         app.actions.push(Action::CheckUpdates { manual: false });
         app
@@ -281,8 +289,22 @@ impl App {
                 self.project_menu = false;
                 self.load(root, true);
             }
+            Action::OpenFolder(folder) => match Project::find_root(&folder) {
+                Some(root) => self.actions.push(Action::OpenProject(root)),
+                None => {
+                    self.project_menu = false;
+                    self.dialog = Some(Dialog::add_folder(
+                        folder.display().to_string(),
+                        Some("This folder is not a gitvmf project yet. Add it to start keeping versions of its maps.".to_owned()),
+                    ));
+                }
+            },
             Action::ForgetProject(root) => {
                 self.gui.forget(&root);
+                self.gui.save();
+            }
+            Action::ClearRecent => {
+                self.gui.recent.clear();
                 self.gui.save();
             }
             Action::Refresh => self.refresh(),
@@ -599,7 +621,8 @@ impl App {
             }
             Action::CheckUpdates { manual } => self.check_updates(manual),
             Action::InstallUpdate => self.install_update(),
-            Action::SaveSettings { name, email, check_updates } => {
+            Action::SaveSettings { name, email, check_updates, appearance } => {
+                self.set_appearance(appearance);
                 self.worker.spawn("Saving settings", move |session, _| {
                     let result = dialogs::write_settings(session, &name, &email, check_updates);
                     finish("Cannot save the settings", result, |app, ()| {
@@ -744,6 +767,43 @@ impl App {
         }
     }
 
+    /// Applies the light or dark palette when the choice, or the system
+    /// setting it follows, changes.
+    fn sync_appearance(&mut self, ctx: &egui::Context) {
+        let dark = match self.gui.appearance {
+            Appearance::Light => false,
+            Appearance::Dark => true,
+            Appearance::System => ctx.system_theme() == Some(egui::Theme::Dark),
+        };
+        if self.dark != Some(dark) {
+            theme::apply(ctx, dark);
+            self.dark = Some(dark);
+        }
+    }
+
+    /// A folder (or a file in it) dropped on the window is opened or
+    /// offered to be added.
+    fn take_dropped_folder(&mut self, ctx: &egui::Context) {
+        let dropped = ctx.input(|input| {
+            input.raw.dropped_files.iter().find_map(|file| {
+                (!file.path().as_os_str().is_empty()).then(|| file.path().to_path_buf())
+            })
+        });
+        if let Some(path) = dropped {
+            let folder = if path.is_dir() {
+                path
+            } else {
+                path.parent().map(Path::to_path_buf).unwrap_or(path)
+            };
+            self.actions.push(Action::OpenFolder(folder));
+        }
+    }
+
+    pub fn set_appearance(&mut self, appearance: Appearance) {
+        self.gui.appearance = appearance;
+        self.gui.save();
+    }
+
     fn update_title(&mut self, ctx: &egui::Context) {
         let title = match &self.project {
             Some(project) => format!("{} - gitvmf", project.title),
@@ -758,11 +818,14 @@ impl App {
 
 impl eframe::App for App {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
-        ui.painter().rect_filled(ui.max_rect(), 0.0, theme::BG);
         let ctx = ui.ctx().clone();
         for apply in self.worker.drain() {
             apply(self);
         }
+        self.sync_appearance(&ctx);
+        ui.painter().rect_filled(ui.max_rect(), 0.0, theme::p().bg);
+        let window = ui.max_rect();
+        self.take_dropped_folder(&ctx);
         self.watch_focus(&ctx);
         self.shortcuts(&ctx);
         self.update_title(&ctx);
@@ -770,13 +833,13 @@ impl eframe::App for App {
         egui::Panel::top("menu")
             .frame(
                 Frame::new()
-                    .fill(theme::BG)
+                    .fill(theme::p().bg)
                     .inner_margin(Margin::symmetric(6, 2)),
             )
             .show(ui, |ui| views::menu_bar(self, ui));
         egui::Panel::top("toolbar")
             .exact_size(toolbar::HEIGHT)
-            .frame(Frame::new().fill(theme::TOOLBAR_BG))
+            .frame(Frame::new().fill(theme::p().toolbar_bg))
             .show(ui, |ui| toolbar::show(self, ui));
         if self.update.is_some() {
             egui::Panel::top("update")
@@ -790,8 +853,8 @@ impl eframe::App for App {
                 .size_range(240.0..=520.0)
                 .frame(
                     Frame::new()
-                        .fill(theme::BG)
-                        .stroke(Stroke::new(1.0, theme::BORDER)),
+                        .fill(theme::p().bg)
+                        .stroke(Stroke::new(1.0, theme::p().border)),
                 )
                 .show(ui, |ui| views::sidebar(self, ui));
             egui::CentralPanel::default()
@@ -799,10 +862,13 @@ impl eframe::App for App {
                 .show(ui, |ui| views::main_area(self, ui));
         } else {
             egui::CentralPanel::default()
-                .frame(Frame::new().fill(theme::BG_SUBTLE))
+                .frame(Frame::new().fill(theme::p().bg_subtle))
                 .show(ui, |ui| views::welcome(self, ui));
         }
         dialogs::show(self, &ctx);
+        if ctx.input(|input| !input.raw.hovered_files.is_empty()) {
+            drop_overlay(&ctx, window);
+        }
 
         for action in std::mem::take(&mut self.actions) {
             self.run(action);
@@ -901,4 +967,36 @@ pub fn pick_file(title: &str, filters: &[(&str, &[&str])]) -> Option<PathBuf> {
         let _ = (title, filters);
         None
     }
+}
+
+/// Dims the window and says what dropping does while files are dragged
+/// over it.
+fn drop_overlay(ctx: &egui::Context, window: egui::Rect) {
+    let painter = ctx.layer_painter(egui::LayerId::new(
+        egui::Order::Foreground,
+        egui::Id::unique("drop"),
+    ));
+    painter.rect_filled(window, 0.0, egui::Color32::from_black_alpha(140));
+    let card = egui::Rect::from_center_size(window.center(), egui::vec2(420.0, 96.0));
+    painter.rect_filled(card, 8.0, theme::p().bg);
+    painter.rect_stroke(
+        card,
+        8.0,
+        egui::Stroke::new(2.0, theme::p().blue),
+        egui::StrokeKind::Inside,
+    );
+    painter.text(
+        card.center() - egui::vec2(0.0, 12.0),
+        egui::Align2::CENTER_CENTER,
+        "Drop a folder here",
+        theme::strong(18.0),
+        theme::p().text,
+    );
+    painter.text(
+        card.center() + egui::vec2(0.0, 16.0),
+        egui::Align2::CENTER_CENTER,
+        "A project opens; any other folder can be added as one.",
+        theme::body(12.5),
+        theme::p().text_muted,
+    );
 }

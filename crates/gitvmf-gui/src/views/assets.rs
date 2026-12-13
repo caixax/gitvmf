@@ -98,8 +98,8 @@ pub fn sidebar(app: &mut App, ui: &mut Ui) {
             );
             let color = match (selected, alert) {
                 (true, _) => Color32::WHITE,
-                (false, true) => theme::RED,
-                (false, false) => theme::TEXT_MUTED,
+                (false, true) => theme::p().red,
+                (false, false) => theme::p().text_muted,
             };
             painter.text(
                 pos2(rect.right() - 14.0, rect.center().y),
@@ -194,7 +194,7 @@ pub fn main(app: &mut App, ui: &mut Ui) {
                             ui.label(
                                 egui::RichText::new(title)
                                     .font(theme::strong(12.0))
-                                    .color(theme::TEXT_MUTED),
+                                    .color(theme::p().text_muted),
                             );
                         });
                     }
@@ -209,17 +209,17 @@ pub fn main(app: &mut App, ui: &mut Ui) {
                             if let Some(entry) = entry {
                                 ui.label(
                                     egui::RichText::new(format!("{:?}", entry.kind).to_lowercase())
-                                        .color(theme::TEXT_MUTED),
+                                        .color(theme::p().text_muted),
                                 );
                             }
                         });
                         row.col(|ui| {
                             let status = entry.map_or(AssetStatus::Unknown, |entry| entry.status);
                             let (text, color) = match status {
-                                AssetStatus::Custom => ("custom", theme::BLUE),
-                                AssetStatus::Stock => ("stock", theme::TEXT_MUTED),
-                                AssetStatus::Missing => ("missing", theme::RED),
-                                AssetStatus::Unknown => ("unknown", theme::TEXT_MUTED),
+                                AssetStatus::Custom => ("custom", theme::p().blue),
+                                AssetStatus::Stock => ("stock", theme::p().text_muted),
+                                AssetStatus::Missing => ("missing", theme::p().red),
+                                AssetStatus::Unknown => ("unknown", theme::p().text_muted),
                             };
                             ui.label(egui::RichText::new(text).color(color));
                         });
@@ -227,7 +227,7 @@ pub fn main(app: &mut App, ui: &mut Ui) {
                             if let Some(entry) = entry {
                                 ui.label(
                                     egui::RichText::new(entry.used_by.join(", "))
-                                        .color(theme::TEXT_MUTED),
+                                        .color(theme::p().text_muted),
                                 );
                             }
                         });

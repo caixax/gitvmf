@@ -21,9 +21,9 @@ pub fn list_row(
     if ui.is_rect_visible(rect) {
         let painter = ui.painter_at(rect);
         let fill = if selected {
-            theme::BLUE
+            theme::p().blue
         } else if response.hovered() {
-            theme::BG_HOVER
+            theme::p().bg_hover
         } else {
             Color32::TRANSPARENT
         };
@@ -34,13 +34,13 @@ pub fn list_row(
                     pos2(rect.left(), rect.bottom() - 0.5),
                     pos2(rect.right(), rect.bottom() - 0.5),
                 ],
-                Stroke::new(1.0, theme::BORDER),
+                Stroke::new(1.0, theme::p().border),
             );
         }
         let text = if selected {
             Color32::WHITE
         } else {
-            theme::TEXT
+            theme::p().text
         };
         paint(&painter, rect, text);
     }
@@ -106,7 +106,7 @@ pub fn tabs(ui: &mut Ui, labels: &[(&str, Option<usize>)], selected: &mut usize)
         let active = index == *selected;
         let painter = ui.painter_at(tab);
         if response.hovered() && !active {
-            painter.rect_filled(tab, CornerRadius::ZERO, theme::BG_HOVER);
+            painter.rect_filled(tab, CornerRadius::ZERO, theme::p().bg_hover);
         }
         let font = if active {
             theme::strong(13.0)
@@ -114,9 +114,9 @@ pub fn tabs(ui: &mut Ui, labels: &[(&str, Option<usize>)], selected: &mut usize)
             theme::body(13.0)
         };
         let color = if active {
-            theme::TEXT
+            theme::p().text
         } else {
-            theme::TEXT_MUTED
+            theme::p().text_muted
         };
         let text_width = ui.fonts_mut(|fonts| {
             fonts
@@ -144,24 +144,20 @@ pub fn tabs(ui: &mut Ui, labels: &[(&str, Option<usize>)], selected: &mut usize)
                 pos2(start + text_width + 6.0, tab.center().y - 8.0),
                 Vec2::new(count_width, 16.0),
             );
-            painter.rect_filled(
-                pill,
-                CornerRadius::same(8),
-                Color32::from_rgb(0xea, 0xec, 0xef),
-            );
+            painter.rect_filled(pill, CornerRadius::same(8), theme::p().pill);
             painter.text(
                 pill.center(),
                 Align2::CENTER_CENTER,
                 text,
                 theme::strong(11.0),
-                theme::TEXT_MUTED,
+                theme::p().text_muted,
             );
         }
         if active {
             painter.rect_filled(
                 Rect::from_min_max(pos2(tab.left(), tab.bottom() - 3.0), tab.right_bottom()),
                 CornerRadius::ZERO,
-                theme::TAB_MARK,
+                theme::p().tab_mark,
             );
         }
         if response.clicked() {
@@ -173,14 +169,14 @@ pub fn tabs(ui: &mut Ui, labels: &[(&str, Option<usize>)], selected: &mut usize)
             pos2(rect.left(), rect.bottom() - 0.5),
             pos2(rect.right(), rect.bottom() - 0.5),
         ],
-        Stroke::new(1.0, theme::BORDER),
+        Stroke::new(1.0, theme::p().border),
     );
 }
 
 /// A gray bar with a bottom border, above lists and diffs.
 pub fn header_bar(ui: &mut Ui, add: impl FnOnce(&mut Ui)) {
     Frame::new()
-        .fill(theme::BG_SUBTLE)
+        .fill(theme::p().bg_subtle)
         .inner_margin(Margin::symmetric(10, 6))
         .show(ui, |ui| {
             ui.set_min_width(ui.available_width());
@@ -193,14 +189,14 @@ pub fn header_bar(ui: &mut Ui, add: impl FnOnce(&mut Ui)) {
 pub fn rule(ui: &mut Ui) {
     let (rect, _) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 1.0), Sense::hover());
     ui.painter()
-        .rect_filled(rect, CornerRadius::ZERO, theme::BORDER);
+        .rect_filled(rect, CornerRadius::ZERO, theme::p().border);
 }
 
 /// Muted small text.
 pub fn muted(ui: &mut Ui, text: impl Into<String>) -> Response {
     ui.label(
         egui::RichText::new(text.into())
-            .color(theme::TEXT_MUTED)
+            .color(theme::p().text_muted)
             .size(12.0),
     )
 }
@@ -217,7 +213,7 @@ pub fn empty_state(ui: &mut Ui, title: &str, text: &str) {
         ui.label(egui::RichText::new(title).font(theme::strong(20.0)));
         ui.add_space(6.0);
         ui.set_max_width(460.0);
-        ui.label(egui::RichText::new(text).color(theme::TEXT_MUTED));
+        ui.label(egui::RichText::new(text).color(theme::p().text_muted));
     });
 }
 
@@ -226,7 +222,7 @@ pub fn empty_state(ui: &mut Ui, title: &str, text: &str) {
 pub fn suggestion(ui: &mut Ui, title: &str, text: &str, button: &str) -> bool {
     let mut clicked = false;
     Frame::new()
-        .stroke(Stroke::new(1.0, theme::BORDER))
+        .stroke(Stroke::new(1.0, theme::p().border))
         .corner_radius(CornerRadius::same(6))
         .inner_margin(Margin::symmetric(16, 12))
         .show(ui, |ui| {
@@ -255,9 +251,9 @@ pub enum Tone {
 /// A full width message strip with optional buttons on the right.
 pub fn banner(ui: &mut Ui, tone: Tone, text: &str, buttons: impl FnOnce(&mut Ui)) {
     let (fill, border) = match tone {
-        Tone::Info => (theme::BLUE_LIGHT, Color32::from_rgb(0xc8, 0xe1, 0xff)),
-        Tone::Warning => (theme::WARNING_BG, theme::WARNING_BORDER),
-        Tone::Error => (theme::ERROR_BG, Color32::from_rgb(0xfd, 0xae, 0xb7)),
+        Tone::Info => (theme::p().blue_light, theme::p().info_border),
+        Tone::Warning => (theme::p().warning_bg, theme::p().warning_border),
+        Tone::Error => (theme::p().error_bg, theme::p().error_border),
     };
     Frame::new()
         .fill(fill)

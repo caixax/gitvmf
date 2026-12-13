@@ -13,7 +13,7 @@ pub fn sidebar(app: &mut App, ui: &mut Ui) {
     egui::Panel::bottom("save")
         .frame(
             Frame::new()
-                .fill(theme::BG_SUBTLE)
+                .fill(theme::p().bg_subtle)
                 .inner_margin(Margin::same(10)),
         )
         .show(ui, |ui| {
@@ -97,7 +97,7 @@ pub fn sidebar(app: &mut App, ui: &mut Ui) {
                     let muted = if selected {
                         Color32::from_white_alpha(190)
                     } else {
-                        theme::TEXT_MUTED
+                        theme::p().text_muted
                     };
                     if folder_width < width * 0.6 {
                         painter.text(
@@ -199,7 +199,7 @@ fn no_changes(app: &App, ui: &mut Ui, actions: &mut Vec<Action>) {
         ui.add_space(4.0);
         ui.label(
             egui::RichText::new("Everything in this project is saved. Here are some things you may want to do next.")
-                .color(theme::TEXT_MUTED),
+                .color(theme::p().text_muted),
         );
         ui.add_space(18.0);
         if let Some(map) = project.maps.first()

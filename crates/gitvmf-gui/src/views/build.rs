@@ -2,7 +2,7 @@
 
 use std::path::PathBuf;
 
-use eframe::egui::{self, Color32, Frame, Margin, Ui};
+use eframe::egui::{self, Frame, Margin, Ui};
 use gitvmf_core::compile::IssueKind;
 use gitvmf_core::project::{CompileOptions, ReleaseOptions};
 
@@ -175,7 +175,7 @@ pub fn main(app: &mut App, ui: &mut Ui) {
         return;
     }
     Frame::new()
-        .fill(theme::BG_SUBTLE)
+        .fill(theme::p().bg_subtle)
         .inner_margin(Margin::symmetric(12, 8))
         .show(ui, |ui| {
             egui::ScrollArea::both()
@@ -185,13 +185,13 @@ pub fn main(app: &mut App, ui: &mut Ui) {
                     ui.spacing_mut().item_spacing.y = 1.0;
                     for line in &app.view.log[range] {
                         let color = match line.issue {
-                            Some(IssueKind::Leak | IssueKind::Error) => theme::RED,
+                            Some(IssueKind::Leak | IssueKind::Error) => theme::p().red,
                             Some(IssueKind::MissingMaterial | IssueKind::MissingModel) => {
-                                theme::ORANGE
+                                theme::p().orange
                             }
-                            Some(IssueKind::Warning) => Color32::from_rgb(0x9a, 0x6e, 0x00),
-                            None if line.heading => theme::BLUE,
-                            None => theme::TEXT,
+                            Some(IssueKind::Warning) => theme::p().warning_text,
+                            None if line.heading => theme::p().blue,
+                            None => theme::p().text,
                         };
                         let font = if line.heading {
                             theme::strong(12.5)

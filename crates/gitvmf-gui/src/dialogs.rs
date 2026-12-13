@@ -5,10 +5,11 @@ use std::path::{Path, PathBuf};
 use eframe::egui::{self, Frame, Id, Margin, Modal, Ui};
 use gitvmf_core::Session;
 use gitvmf_core::config::{UserConfig, set_value, unset_value};
-use gitvmf_core::project::{InitOptions, folder_for};
+use gitvmf_core::project::{FolderInfo, InitOptions, folder_for, inspect_folder};
 use gitvmf_core::snapshot::AssetChoice;
 
 use crate::app::{Action, App, reveal};
+use crate::state::Appearance;
 use crate::{theme, widgets};
 
 /// An open dialog and what was typed in it.
@@ -17,8 +18,14 @@ pub enum Dialog {
         folder: String,
         title: String,
         game: String,
-        /// Detected games as (id, name), once known.
-        games: Option<Vec<(String, String)>>,
+        /// Whether the user picked the game (otherwise it is guessed).
+        game_chosen: bool,
+        /// Detected games as (id, name, game folder), once known.
+        games: Option<Vec<Game>>,
+        /// What the folder holds, and which folder that was.
+        info: Option<(String, FolderInfo)>,
+        /// Why the dialog opened, when it was not asked for.
+        note: Option<String>,
     },
     OpenProject {
         folder: String,
@@ -51,17 +58,49 @@ pub enum Dialog {
         name: String,
         email: String,
         check_updates: bool,
+        appearance: Appearance,
     },
     About,
 }
 
 impl Dialog {
     pub fn new_project() -> Dialog {
+        Dialog::add_folder(String::new(), None)
+    }
+
+    /// The dialog that turns a folder into a project, for `folder`.
+    pub fn add_folder(folder: String, note: Option<String>) -> Dialog {
         Dialog::NewProject {
-            folder: String::new(),
+            folder,
             title: String::new(),
             game: String::new(),
+            game_chosen: false,
             games: None,
+            info: None,
+            note,
+        }
+    }
+
+    /// Picks the game of a folder about to become a project, unless the
+    /// user already did: the game whose install holds the folder, or the
+    /// first game found.
+    fn choose_game(&mut self) {
+        let Dialog::NewProject {
+            folder,
+            game,
+            game_chosen: false,
+            games: Some(games),
+            ..
+        } = self
+        else {
+            return;
+        };
+        if let Some(id) = guess_game(Path::new(folder.trim()), games) {
+            *game = id;
+        } else if game.is_empty()
+            && let Some((id, _, _)) = games.first()
+        {
+            *game = id.clone();
         }
     }
 
@@ -78,7 +117,7 @@ impl Dialog {
         }
     }
 
-    pub fn settings() -> Dialog {
+    pub fn settings(appearance: Appearance) -> Dialog {
         let user = Session::load()
             .map(|session| session.user().clone())
             .unwrap_or_default();
@@ -86,6 +125,7 @@ impl Dialog {
             name: user.name.unwrap_or_default(),
             email: user.email.unwrap_or_default(),
             check_updates: user.updates.check,
+            appearance,
         }
     }
 }
@@ -97,10 +137,14 @@ fn default_projects_folder() -> PathBuf {
         .unwrap_or_else(|| PathBuf::from("."))
 }
 
+fn run(action: Action) -> Outcome {
+    Outcome::Run(Box::new(action))
+}
+
 enum Outcome {
     Keep,
     Close,
-    Run(Action),
+    Run(Box<Action>),
 }
 
 /// Shows the error, the notice, or the open dialog.
@@ -157,7 +201,7 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
         && cfg!(windows)
     {
         if let Some(folder) = crate::app::pick_folder("Open a project folder") {
-            app.actions.push(Action::OpenProject(folder));
+            app.actions.push(Action::OpenFolder(folder));
         }
         return;
     }
@@ -165,34 +209,56 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
         && !app.worker.is_running("Finding games")
     {
         app.worker.spawn("Finding games", |session, _| {
-            let games: Vec<(String, String)> = session
+            let games: Vec<Game> = session
                 .environment()
                 .games
                 .iter()
-                .map(|game| (game.id.clone(), game.name.clone()))
+                .map(|game| (game.id.clone(), game.name.clone(), game.game_dir.clone()))
                 .collect();
             Box::new(move |app: &mut App| {
                 if let Some(Dialog::NewProject {
-                    games: slot @ None,
-                    game,
-                    ..
+                    games: slot @ None, ..
                 }) = &mut app.dialog
                 {
-                    if game.is_empty()
-                        && let Some((id, _)) = games.first()
-                    {
-                        *game = id.clone();
-                    }
                     *slot = Some(games);
+                }
+                if let Some(dialog) = &mut app.dialog {
+                    dialog.choose_game();
                 }
             })
         });
     }
+    if let Dialog::NewProject { folder, info, .. } = &dialog {
+        let wanted = folder.trim().to_owned();
+        let known = info.as_ref().map(|(folder, _)| folder.as_str());
+        if !wanted.is_empty()
+            && known != Some(wanted.as_str())
+            && !app.worker.is_running("Reading folder")
+        {
+            app.worker.spawn("Reading folder", move |_, _| {
+                let found = inspect_folder(Path::new(&wanted));
+                Box::new(move |app: &mut App| {
+                    if let Some(Dialog::NewProject { info, .. }) = &mut app.dialog {
+                        *info = Some((wanted, found));
+                    }
+                    if let Some(dialog) = &mut app.dialog {
+                        dialog.choose_game();
+                    }
+                })
+            });
+        }
+    }
+    let quiet = [
+        "Checking for updates",
+        "Fetching",
+        "Finding games",
+        "Reading folder",
+    ];
     let busy = !app
         .worker
         .running()
         .iter()
-        .all(|task| task == "Checking for updates" || task == "Fetching");
+        .all(|task| quiet.contains(&task.as_str()));
     let mut outcome = Outcome::Keep;
     let response = Modal::new(Id::unique("dialog"))
         .frame(modal_frame())
@@ -207,6 +273,7 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
         Outcome::Keep => app.dialog = Some(dialog),
         Outcome::Close => {}
         Outcome::Run(action) => {
+            let action = *action;
             let keep_open = matches!(
                 action,
                 Action::NewBranch(_)
@@ -284,15 +351,62 @@ fn body(app: &App, dialog: &mut Dialog, ui: &mut Ui, busy: bool) -> Outcome {
             folder,
             title: name,
             game,
+            game_chosen,
             games,
+            info,
+            note,
         } => {
-            title(ui, "Create a new project");
+            title(ui, "Add a map folder");
+            if let Some(note) = note {
+                widgets::banner(ui, widgets::Tone::Info, note, |_| {});
+                ui.add_space(8.0);
+            }
             widgets::muted(
                 ui,
-                "Choose the folder with your map sources (VMF files). gitvmf finds the maps in it and saves a first version.",
+                "Choose the folder with your map sources (VMF files), new or one you have worked on for years. Nothing is moved: your maps, files and any git history stay where they are, and gitvmf saves a first version of them.",
             );
             ui.add_space(8.0);
             folder_field(ui, "Folder", folder);
+            let inspected = info
+                .as_ref()
+                .filter(|(seen, _)| seen == folder.trim())
+                .map(|(_, info)| info);
+            let mut open_instead = None;
+            if let Some(info) = inspected {
+                if let Some(root) = &info.project {
+                    widgets::banner(
+                        ui,
+                        widgets::Tone::Warning,
+                        &format!(
+                            "This folder is already part of the project in {}.",
+                            root.display()
+                        ),
+                        |ui| {
+                            if ui.button("Open it instead").clicked() {
+                                open_instead = Some(root.clone());
+                            }
+                        },
+                    );
+                } else {
+                    let maps = match info.maps.len() {
+                        0 => "No VMF files here yet. You can still add the folder and save maps into it from Hammer.".to_owned(),
+                        count => {
+                            let shown: Vec<&str> = info.maps.iter().take(5).map(String::as_str).collect();
+                            let more = if count > 5 { format!(" and {} more", count - 5) } else { String::new() };
+                            let noun = if count == 1 { "map" } else { "maps" };
+                            format!("Found {count} {noun}: {}{more}.", shown.join(", "))
+                        }
+                    };
+                    widgets::muted(ui, maps);
+                    if info.history {
+                        widgets::muted(
+                            ui,
+                            "It already has a git history, which is kept; gitvmf adds its versions on top.",
+                        );
+                    }
+                }
+                ui.add_space(6.0);
+            }
             let placeholder = Path::new(folder.trim())
                 .file_name()
                 .map(|name| name.to_string_lossy().into_owned())
@@ -306,14 +420,19 @@ fn body(app: &App, dialog: &mut Dialog, ui: &mut Ui, busy: bool) -> Outcome {
                 Some(list) => {
                     let shown = list
                         .iter()
-                        .find(|(id, _)| id == game)
-                        .map_or_else(|| game.clone(), |(_, name)| name.clone());
+                        .find(|(id, _, _)| id == game)
+                        .map_or_else(|| game.clone(), |(_, name, _)| name.clone());
                     egui::ComboBox::from_id_salt("game")
                         .selected_text(shown)
                         .width(ui.available_width())
                         .show_ui(ui, |ui| {
-                            for (id, name) in list.iter() {
-                                ui.selectable_value(game, id.clone(), format!("{name} ({id})"));
+                            for (id, name, _) in list.iter() {
+                                if ui
+                                    .selectable_value(game, id.clone(), format!("{name} ({id})"))
+                                    .clicked()
+                                {
+                                    *game_chosen = true;
+                                }
                             }
                         });
                     if list.is_empty() {
@@ -321,21 +440,23 @@ fn body(app: &App, dialog: &mut Dialog, ui: &mut Ui, busy: bool) -> Outcome {
                             ui,
                             "No games found. Type the game folder name, for example hl2mp.",
                         );
-                        ui.add(egui::TextEdit::singleline(game).hint_text("hl2mp"));
+                        if ui
+                            .add(egui::TextEdit::singleline(game).hint_text("hl2mp"))
+                            .changed()
+                        {
+                            *game_chosen = true;
+                        }
                     }
                 }
             }
-            let ready = !folder.trim().is_empty() && !game.trim().is_empty() && !busy;
-            match actions(
-                ui,
-                if busy {
-                    "Creating..."
-                } else {
-                    "Create project"
-                },
-                ready,
-            ) {
-                (true, _) => Outcome::Run(Action::InitProject(InitOptions {
+            if let Some(root) = open_instead {
+                return run(Action::OpenProject(root));
+            }
+            let in_project = inspected.is_some_and(|info| info.project.is_some());
+            let ready =
+                !folder.trim().is_empty() && !game.trim().is_empty() && !busy && !in_project;
+            match actions(ui, if busy { "Adding..." } else { "Add folder" }, ready) {
+                (true, _) => run(Action::InitProject(InitOptions {
                     dir: PathBuf::from(folder.trim()),
                     title: (!name.trim().is_empty()).then(|| name.trim().to_owned()),
                     game: Some(game.trim().to_owned()),
@@ -349,7 +470,7 @@ fn body(app: &App, dialog: &mut Dialog, ui: &mut Ui, busy: bool) -> Outcome {
             title(ui, "Open a project");
             field(ui, "Project folder", folder, "the folder with gitvmf.toml");
             match actions(ui, "Open", !folder.trim().is_empty()) {
-                (true, _) => Outcome::Run(Action::OpenProject(PathBuf::from(folder.trim()))),
+                (true, _) => run(Action::OpenFolder(PathBuf::from(folder.trim()))),
                 (_, true) => Outcome::Close,
                 _ => Outcome::Keep,
             }
@@ -369,7 +490,7 @@ fn body(app: &App, dialog: &mut Dialog, ui: &mut Ui, busy: bool) -> Outcome {
             }
             let ready = !url.trim().is_empty() && !folder.trim().is_empty() && !busy;
             match actions(ui, if busy { "Cloning..." } else { "Clone" }, ready) {
-                (true, _) => Outcome::Run(Action::CloneProject {
+                (true, _) => run(Action::CloneProject {
                     url: url.trim().to_owned(),
                     dir: target,
                 }),
@@ -395,8 +516,8 @@ fn body(app: &App, dialog: &mut Dialog, ui: &mut Ui, busy: bool) -> Outcome {
             let ready = !name.trim().is_empty() && !busy;
             let enter = ready && ui.input(|input| input.key_pressed(egui::Key::Enter));
             match actions(ui, "Create branch", ready) {
-                (true, _) => Outcome::Run(Action::NewBranch(name.trim().to_owned())),
-                _ if enter => Outcome::Run(Action::NewBranch(name.trim().to_owned())),
+                (true, _) => run(Action::NewBranch(name.trim().to_owned())),
+                _ if enter => run(Action::NewBranch(name.trim().to_owned())),
                 (_, true) => Outcome::Close,
                 _ => Outcome::Keep,
             }
@@ -405,7 +526,7 @@ fn body(app: &App, dialog: &mut Dialog, ui: &mut Ui, busy: bool) -> Outcome {
             title(ui, "Delete the branch?");
             ui.add(egui::Label::new(format!("{name} and its versions that are not on another branch will be gone. This cannot be undone.")).wrap());
             match actions(ui, "Delete", !busy) {
-                (true, _) => Outcome::Run(Action::DeleteBranch(name.clone())),
+                (true, _) => run(Action::DeleteBranch(name.clone())),
                 (_, true) => Outcome::Close,
                 _ => Outcome::Keep,
             }
@@ -423,7 +544,7 @@ fn body(app: &App, dialog: &mut Dialog, ui: &mut Ui, busy: bool) -> Outcome {
             );
             ui.add_space(8.0);
             Frame::new()
-                .stroke(egui::Stroke::new(1.0, theme::BORDER))
+                .stroke(egui::Stroke::new(1.0, theme::p().border))
                 .corner_radius(4)
                 .show(ui, |ui| {
                     egui::ScrollArea::vertical()
@@ -464,7 +585,7 @@ fn body(app: &App, dialog: &mut Dialog, ui: &mut Ui, busy: bool) -> Outcome {
                 None => "Merge".to_owned(),
             };
             match actions(ui, &label, branch.is_some() && !busy) {
-                (true, _) => Outcome::Run(Action::Merge(branch.clone().unwrap_or_default())),
+                (true, _) => run(Action::Merge(branch.clone().unwrap_or_default())),
                 (_, true) => Outcome::Close,
                 _ => Outcome::Keep,
             }
@@ -479,7 +600,7 @@ fn body(app: &App, dialog: &mut Dialog, ui: &mut Ui, busy: bool) -> Outcome {
             field(ui, "Address", url, "https://github.com/you/kz_cave.git");
             let ready = !url.trim().is_empty() && !busy;
             match actions(ui, if busy { "Publishing..." } else { "Publish" }, ready) {
-                (true, _) => Outcome::Run(Action::Publish(url.trim().to_owned())),
+                (true, _) => run(Action::Publish(url.trim().to_owned())),
                 (_, true) => Outcome::Close,
                 _ => Outcome::Keep,
             }
@@ -498,7 +619,7 @@ fn body(app: &App, dialog: &mut Dialog, ui: &mut Ui, busy: bool) -> Outcome {
                 "New room behind the door",
             );
             match actions(ui, "Make snapshot", !message.trim().is_empty() && !busy) {
-                (true, _) => Outcome::Run(Action::Snapshot(message.trim().to_owned())),
+                (true, _) => run(Action::Snapshot(message.trim().to_owned())),
                 (_, true) => Outcome::Close,
                 _ => Outcome::Keep,
             }
@@ -515,7 +636,7 @@ fn body(app: &App, dialog: &mut Dialog, ui: &mut Ui, busy: bool) -> Outcome {
             );
             ui.add_space(4.0);
             Frame::new()
-                .fill(theme::BG_SUBTLE)
+                .fill(theme::p().bg_subtle)
                 .inner_margin(Margin::same(8))
                 .corner_radius(4)
                 .show(ui, |ui| {
@@ -537,7 +658,7 @@ fn body(app: &App, dialog: &mut Dialog, ui: &mut Ui, busy: bool) -> Outcome {
                 "Keep both: their materials and sounds get a new name, used by what they changed",
             );
             match actions(ui, "Import", !busy) {
-                (true, _) => Outcome::Run(Action::Import(path.clone(), *choice)),
+                (true, _) => run(Action::Import(path.clone(), *choice)),
                 (_, true) => Outcome::Close,
                 _ => Outcome::Keep,
             }
@@ -546,19 +667,28 @@ fn body(app: &App, dialog: &mut Dialog, ui: &mut Ui, busy: bool) -> Outcome {
             name,
             email,
             check_updates,
+            appearance,
         } => {
             title(ui, "Options");
             field(ui, "Name", name, "shown with every version you save");
             field(ui, "Email", email, "you@example.com");
+            ui.label(egui::RichText::new("Appearance").font(theme::strong(12.0)));
+            ui.horizontal(|ui| {
+                ui.radio_value(appearance, Appearance::System, "Follow the system");
+                ui.radio_value(appearance, Appearance::Light, "Light");
+                ui.radio_value(appearance, Appearance::Dark, "Dark");
+            });
+            ui.add_space(6.0);
             ui.checkbox(
                 check_updates,
                 "Check for new versions of gitvmf when it starts",
             );
             match actions(ui, "Save", !busy) {
-                (true, _) => Outcome::Run(Action::SaveSettings {
+                (true, _) => run(Action::SaveSettings {
                     name: name.clone(),
                     email: email.clone(),
                     check_updates: *check_updates,
+                    appearance: *appearance,
                 }),
                 (_, true) => Outcome::Close,
                 _ => Outcome::Keep,
@@ -620,8 +750,8 @@ pub fn write_settings(
 
 fn modal_frame() -> Frame {
     Frame::new()
-        .fill(theme::BG)
-        .stroke(egui::Stroke::new(1.0, theme::BORDER))
+        .fill(theme::p().bg)
+        .stroke(egui::Stroke::new(1.0, theme::p().border))
         .corner_radius(6)
         .inner_margin(Margin::symmetric(22, 18))
         .shadow(egui::Shadow {
@@ -630,4 +760,64 @@ fn modal_frame() -> Frame {
             spread: 0,
             color: egui::Color32::from_black_alpha(50),
         })
+}
+
+/// A detected game: id, name and game folder.
+pub type Game = (String, String, Option<PathBuf>);
+
+/// The game whose install folder holds `folder`, such as the HL2DM install
+/// for its `hl2mp/mapsrc`.
+fn guess_game(folder: &Path, games: &[Game]) -> Option<String> {
+    let key = |path: &Path| path.to_string_lossy().replace('\\', "/").to_lowercase();
+    let folder = key(folder);
+    if folder.is_empty() {
+        return None;
+    }
+    games
+        .iter()
+        .filter_map(|(id, _, dir)| {
+            let install = dir.as_deref()?.parent()?;
+            let install = key(install);
+            (folder == install || folder.starts_with(&format!("{install}/")))
+                .then(|| (install.len(), id.clone()))
+        })
+        .max()
+        .map(|(_, id)| id)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn games_are_guessed_from_where_the_folder_is() {
+        let games: Vec<Game> = vec![
+            (
+                "hl2mp".into(),
+                "HL2DM".into(),
+                Some(PathBuf::from(
+                    "D:/Steam/steamapps/common/Half-Life 2 Deathmatch/hl2mp",
+                )),
+            ),
+            (
+                "cstrike".into(),
+                "CS:S".into(),
+                Some(PathBuf::from(
+                    "D:/Steam/steamapps/common/Counter-Strike Source/cstrike",
+                )),
+            ),
+        ];
+        let guess = |folder: &str| guess_game(Path::new(folder), &games);
+        assert_eq!(
+            guess("D:\\Steam\\steamapps\\common\\Counter-Strike Source\\cstrike\\mapsrc")
+                .as_deref(),
+            Some("cstrike")
+        );
+        assert_eq!(
+            guess("d:/steam/steamapps/common/half-life 2 deathmatch/sdk_content/mapsrc").as_deref(),
+            Some("hl2mp")
+        );
+        assert_eq!(guess("C:/maps/kz_cave"), None);
+        assert_eq!(guess(""), None);
+    }
 }

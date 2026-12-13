@@ -123,11 +123,11 @@ pub fn check(painter: &Painter, rect: Rect, color: Color32) {
 /// The color that stands for a kind of change.
 pub fn change_color(kind: ChangeKind) -> Color32 {
     match kind {
-        ChangeKind::Added => theme::GREEN,
-        ChangeKind::Modified => theme::YELLOW,
-        ChangeKind::Deleted => theme::RED,
-        ChangeKind::Renamed => theme::PURPLE,
-        ChangeKind::Conflicted => theme::ORANGE,
+        ChangeKind::Added => theme::p().green,
+        ChangeKind::Modified => theme::p().yellow,
+        ChangeKind::Deleted => theme::p().red,
+        ChangeKind::Renamed => theme::p().purple,
+        ChangeKind::Conflicted => theme::p().orange,
     }
 }
 

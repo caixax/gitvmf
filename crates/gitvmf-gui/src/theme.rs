@@ -1,49 +1,162 @@
 //! Colors, fonts and widget style.
 //!
-//! The look follows familiar desktop git clients: a dark toolbar, light
-//! panels with thin gray borders, one blue accent for selection and primary
-//! actions, and green, yellow and red only where they carry meaning.
+//! The look follows familiar desktop git clients: a dark toolbar, panels
+//! with thin borders, one blue accent for selection and primary actions,
+//! and green, yellow and red only where they carry meaning. There is a
+//! light and a dark palette; [`p`] gives the one in use.
 
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use eframe::egui::{
     self, Color32, CornerRadius, FontData, FontDefinitions, FontFamily, FontId, Margin, Stroke,
     TextStyle, Vec2,
 };
 
-pub const TOOLBAR_BG: Color32 = Color32::from_rgb(0x24, 0x29, 0x2e);
-pub const TOOLBAR_HOVER: Color32 = Color32::from_rgb(0x2f, 0x36, 0x3d);
-pub const TOOLBAR_BORDER: Color32 = Color32::from_rgb(0x14, 0x14, 0x14);
-pub const TOOLBAR_TEXT: Color32 = Color32::WHITE;
-pub const TOOLBAR_CAPTION: Color32 = Color32::from_rgb(0x95, 0x9d, 0xa5);
+/// The colors of one appearance.
+pub struct Palette {
+    pub toolbar_bg: Color32,
+    pub toolbar_hover: Color32,
+    pub toolbar_border: Color32,
+    pub toolbar_text: Color32,
+    pub toolbar_caption: Color32,
+    pub toolbar_badge: Color32,
+    pub bg: Color32,
+    pub bg_subtle: Color32,
+    pub bg_hover: Color32,
+    pub border: Color32,
+    pub text: Color32,
+    pub text_muted: Color32,
+    pub blue: Color32,
+    pub blue_hover: Color32,
+    pub blue_light: Color32,
+    pub info_border: Color32,
+    pub tab_mark: Color32,
+    pub green: Color32,
+    pub yellow: Color32,
+    pub red: Color32,
+    pub purple: Color32,
+    pub orange: Color32,
+    pub added_bg: Color32,
+    pub added_gutter: Color32,
+    pub removed_bg: Color32,
+    pub removed_gutter: Color32,
+    pub modified_bg: Color32,
+    pub modified_gutter: Color32,
+    pub modified_marker: Color32,
+    pub warning_bg: Color32,
+    pub warning_border: Color32,
+    pub warning_text: Color32,
+    pub error_bg: Color32,
+    pub error_border: Color32,
+    pub pill: Color32,
+    pub widget: Color32,
+    pub widget_border: Color32,
+    pub widget_hover: Color32,
+    pub widget_hover_border: Color32,
+    pub widget_active: Color32,
+}
 
-pub const BG: Color32 = Color32::WHITE;
-pub const BG_SUBTLE: Color32 = Color32::from_rgb(0xf6, 0xf8, 0xfa);
-pub const BG_HOVER: Color32 = Color32::from_rgb(0xf6, 0xf8, 0xfa);
-pub const BORDER: Color32 = Color32::from_rgb(0xe1, 0xe4, 0xe8);
-pub const TEXT: Color32 = Color32::from_rgb(0x24, 0x29, 0x2e);
-pub const TEXT_MUTED: Color32 = Color32::from_rgb(0x58, 0x60, 0x69);
+const fn rgb(value: u32) -> Color32 {
+    Color32::from_rgb((value >> 16) as u8, (value >> 8) as u8, value as u8)
+}
 
-pub const BLUE: Color32 = Color32::from_rgb(0x03, 0x66, 0xd6);
-pub const BLUE_HOVER: Color32 = Color32::from_rgb(0x00, 0x5c, 0xc5);
-pub const BLUE_LIGHT: Color32 = Color32::from_rgb(0xf1, 0xf8, 0xff);
-pub const TAB_MARK: Color32 = Color32::from_rgb(0xf9, 0x82, 0x6c);
+pub static LIGHT: Palette = Palette {
+    toolbar_bg: rgb(0x24292e),
+    toolbar_hover: rgb(0x2f363d),
+    toolbar_border: rgb(0x141414),
+    toolbar_text: rgb(0xffffff),
+    toolbar_caption: rgb(0x959da5),
+    toolbar_badge: rgb(0x444d56),
+    bg: rgb(0xffffff),
+    bg_subtle: rgb(0xf6f8fa),
+    bg_hover: rgb(0xf6f8fa),
+    border: rgb(0xe1e4e8),
+    text: rgb(0x24292e),
+    text_muted: rgb(0x586069),
+    blue: rgb(0x0366d6),
+    blue_hover: rgb(0x005cc5),
+    blue_light: rgb(0xf1f8ff),
+    info_border: rgb(0xc8e1ff),
+    tab_mark: rgb(0xf9826c),
+    green: rgb(0x28a745),
+    yellow: rgb(0xd0b44c),
+    red: rgb(0xd73a49),
+    purple: rgb(0x6f42c1),
+    orange: rgb(0xe36209),
+    added_bg: rgb(0xe6ffed),
+    added_gutter: rgb(0xcdffd8),
+    removed_bg: rgb(0xffeef0),
+    removed_gutter: rgb(0xffdce0),
+    modified_bg: rgb(0xfffbdd),
+    modified_gutter: rgb(0xfff5b1),
+    modified_marker: rgb(0xb08800),
+    warning_bg: rgb(0xfff8c5),
+    warning_border: rgb(0xf9c513),
+    warning_text: rgb(0x9a6e00),
+    error_bg: rgb(0xffeef0),
+    error_border: rgb(0xfdaeb7),
+    pill: rgb(0xeaecef),
+    widget: rgb(0xf6f8fa),
+    widget_border: rgb(0xd1d5da),
+    widget_hover: rgb(0xf3f4f6),
+    widget_hover_border: rgb(0xc6cbd1),
+    widget_active: rgb(0xedeff2),
+};
 
-pub const GREEN: Color32 = Color32::from_rgb(0x28, 0xa7, 0x45);
-pub const YELLOW: Color32 = Color32::from_rgb(0xd0, 0xb4, 0x4c);
-pub const RED: Color32 = Color32::from_rgb(0xd7, 0x3a, 0x49);
-pub const PURPLE: Color32 = Color32::from_rgb(0x6f, 0x42, 0xc1);
-pub const ORANGE: Color32 = Color32::from_rgb(0xe3, 0x62, 0x09);
+pub static DARK: Palette = Palette {
+    toolbar_bg: rgb(0x0d1117),
+    toolbar_hover: rgb(0x161b22),
+    toolbar_border: rgb(0x010409),
+    toolbar_text: rgb(0xf0f6fc),
+    toolbar_caption: rgb(0x8b949e),
+    toolbar_badge: rgb(0x30363d),
+    bg: rgb(0x1c2128),
+    bg_subtle: rgb(0x22272e),
+    bg_hover: rgb(0x262c33),
+    border: rgb(0x373e47),
+    text: rgb(0xe6edf3),
+    text_muted: rgb(0x8b949e),
+    blue: rgb(0x1f6feb),
+    blue_hover: rgb(0x388bfd),
+    blue_light: rgb(0x0c2d6b),
+    info_border: rgb(0x1f6feb),
+    tab_mark: rgb(0xf78166),
+    green: rgb(0x3fb950),
+    yellow: rgb(0xd29922),
+    red: rgb(0xf85149),
+    purple: rgb(0xa371f7),
+    orange: rgb(0xdb6d28),
+    added_bg: rgb(0x12261e),
+    added_gutter: rgb(0x1b4721),
+    removed_bg: rgb(0x2d1519),
+    removed_gutter: rgb(0x5d1a22),
+    modified_bg: rgb(0x2a2412),
+    modified_gutter: rgb(0x4d3d0b),
+    modified_marker: rgb(0xd29922),
+    warning_bg: rgb(0x2a2412),
+    warning_border: rgb(0x9e6a03),
+    warning_text: rgb(0xd29922),
+    error_bg: rgb(0x2d1519),
+    error_border: rgb(0x8e1519),
+    pill: rgb(0x373e47),
+    widget: rgb(0x22272e),
+    widget_border: rgb(0x444c56),
+    widget_hover: rgb(0x2d333b),
+    widget_hover_border: rgb(0x545d68),
+    widget_active: rgb(0x373e47),
+};
 
-pub const ADDED_BG: Color32 = Color32::from_rgb(0xe6, 0xff, 0xed);
-pub const ADDED_GUTTER: Color32 = Color32::from_rgb(0xcd, 0xff, 0xd8);
-pub const REMOVED_BG: Color32 = Color32::from_rgb(0xff, 0xee, 0xf0);
-pub const REMOVED_GUTTER: Color32 = Color32::from_rgb(0xff, 0xdc, 0xe0);
-pub const MODIFIED_BG: Color32 = Color32::from_rgb(0xff, 0xfb, 0xdd);
-pub const MODIFIED_GUTTER: Color32 = Color32::from_rgb(0xff, 0xf5, 0xb1);
-pub const WARNING_BG: Color32 = Color32::from_rgb(0xff, 0xf8, 0xc5);
-pub const WARNING_BORDER: Color32 = Color32::from_rgb(0xf9, 0xc5, 0x13);
-pub const ERROR_BG: Color32 = Color32::from_rgb(0xff, 0xee, 0xf0);
+static DARK_MODE: AtomicBool = AtomicBool::new(false);
+
+/// The palette in use.
+pub fn p() -> &'static Palette {
+    if DARK_MODE.load(Ordering::Relaxed) {
+        &DARK
+    } else {
+        &LIGHT
+    }
+}
 
 /// Font family of the bold weight.
 pub fn bold() -> FontFamily {
@@ -122,10 +235,20 @@ fn fonts() -> FontDefinitions {
     fonts
 }
 
-/// Applies fonts and style.
-pub fn apply(ctx: &egui::Context) {
+/// Loads the fonts. Done once.
+pub fn install_fonts(ctx: &egui::Context) {
     ctx.set_fonts(fonts());
-    ctx.set_theme(egui::ThemePreference::Light);
+}
+
+/// Switches to the light or the dark palette and styles the widgets with it.
+pub fn apply(ctx: &egui::Context, dark: bool) {
+    DARK_MODE.store(dark, Ordering::Relaxed);
+    let palette = p();
+    ctx.set_theme(if dark {
+        egui::ThemePreference::Dark
+    } else {
+        egui::ThemePreference::Light
+    });
     ctx.all_styles_mut(|style| {
         style.text_styles = [
             (TextStyle::Small, body(11.0)),
@@ -143,61 +266,63 @@ pub fn apply(ctx: &egui::Context) {
         spacing.menu_margin = Margin::same(4);
 
         let visuals = &mut style.visuals;
-        *visuals = egui::Visuals::light();
-        visuals.override_text_color = Some(TEXT);
-        visuals.panel_fill = BG;
-        visuals.window_fill = BG;
-        visuals.window_stroke = Stroke::new(1.0, BORDER);
+        *visuals = if dark {
+            egui::Visuals::dark()
+        } else {
+            egui::Visuals::light()
+        };
+        visuals.override_text_color = Some(palette.text);
+        visuals.panel_fill = palette.bg;
+        visuals.window_fill = palette.bg;
+        visuals.window_stroke = Stroke::new(1.0, palette.border);
         visuals.window_corner_radius = CornerRadius::same(6);
         visuals.menu_corner_radius = CornerRadius::same(4);
-        visuals.extreme_bg_color = BG;
-        visuals.faint_bg_color = BG_SUBTLE;
-        visuals.hyperlink_color = BLUE;
-        visuals.selection.bg_fill = BLUE;
+        visuals.extreme_bg_color = palette.bg;
+        visuals.faint_bg_color = palette.bg_subtle;
+        visuals.hyperlink_color = palette.blue_hover;
+        visuals.selection.bg_fill = palette.blue;
         visuals.selection.stroke = Stroke::new(1.0, Color32::WHITE);
-        visuals.error_fg_color = RED;
-        visuals.warn_fg_color = ORANGE;
-        visuals.text_edit_bg_color = Some(BG);
+        visuals.error_fg_color = palette.red;
+        visuals.warn_fg_color = palette.orange;
+        visuals.text_edit_bg_color = Some(palette.bg);
 
         let radius = CornerRadius::same(4);
         let widgets = &mut visuals.widgets;
-        widgets.noninteractive.bg_stroke = Stroke::new(1.0, BORDER);
-        widgets.noninteractive.fg_stroke = Stroke::new(1.0, TEXT);
+        widgets.noninteractive.bg_fill = palette.bg;
+        widgets.noninteractive.weak_bg_fill = palette.bg;
+        widgets.noninteractive.bg_stroke = Stroke::new(1.0, palette.border);
+        widgets.noninteractive.fg_stroke = Stroke::new(1.0, palette.text);
         for (state, fill, border) in [
-            (
-                &mut widgets.inactive,
-                BG_SUBTLE,
-                Color32::from_rgb(0xd1, 0xd5, 0xda),
-            ),
+            (&mut widgets.inactive, palette.widget, palette.widget_border),
             (
                 &mut widgets.hovered,
-                Color32::from_rgb(0xf3, 0xf4, 0xf6),
-                Color32::from_rgb(0xc6, 0xcb, 0xd1),
+                palette.widget_hover,
+                palette.widget_hover_border,
             ),
             (
                 &mut widgets.active,
-                Color32::from_rgb(0xed, 0xef, 0xf2),
-                Color32::from_rgb(0xc6, 0xcb, 0xd1),
+                palette.widget_active,
+                palette.widget_hover_border,
             ),
             (
                 &mut widgets.open,
-                Color32::from_rgb(0xed, 0xef, 0xf2),
-                Color32::from_rgb(0xc6, 0xcb, 0xd1),
+                palette.widget_active,
+                palette.widget_hover_border,
             ),
         ] {
             state.bg_fill = fill;
             state.weak_bg_fill = fill;
             state.bg_stroke = Stroke::new(1.0, border);
-            state.fg_stroke = Stroke::new(1.0, TEXT);
+            state.fg_stroke = Stroke::new(1.0, palette.text);
             state.corner_radius = radius;
             state.expansion = 0.0;
         }
     });
 }
 
-/// The frame of the light panels.
+/// The frame of the panels.
 pub fn panel_frame() -> egui::Frame {
-    egui::Frame::new().fill(BG)
+    egui::Frame::new().fill(p().bg)
 }
 
 /// A primary (blue) button.
@@ -207,7 +332,7 @@ pub fn primary_button(text: impl Into<String>) -> egui::Button<'static> {
             .color(Color32::WHITE)
             .font(strong(13.0)),
     )
-    .fill(BLUE)
-    .stroke(Stroke::new(1.0, BLUE_HOVER))
+    .fill(p().blue)
+    .stroke(Stroke::new(1.0, p().blue_hover))
     .corner_radius(CornerRadius::same(4))
 }

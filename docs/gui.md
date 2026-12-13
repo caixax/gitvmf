@@ -2,9 +2,15 @@
 
 `gitvmf-gui` is the desktop application of gitvmf. It does everything the command line tool does for day to day work, in one window laid out like familiar desktop git clients. It uses the same library as the command line tool, so both always behave the same; it ships with `gitvmf.exe` next to it, which git runs for the map filters and drivers of every project.
 
+## Adding your maps
+
+Most projects already exist before gitvmf: a folder with VMF files, sometimes years of work, sometimes already under git. File, Add a map folder (or the first choice of the start screen) turns such a folder into a project without moving anything. The dialog shows the maps it found and whether the folder already has a git history, which is kept: gitvmf adds its versions on top. It guesses the game from where the folder is (for example a `mapsrc` folder inside the HL2DM install) and refuses folders that are already part of a project, offering to open that project instead.
+
+Opening a folder that is not a project yet (File, Open project), dropping a folder on the window, or starting `gitvmf-gui <folder>` opens the project when the folder is one, and offers to add the folder otherwise.
+
 ## The window
 
-- **Toolbar**: the current project (click to switch between recent projects, or to create, open or clone one), the current branch (click to switch, create, merge or delete branches) and the sync button. The sync button shows what to do next with the server: Publish project when there is no remote yet, Publish branch, Pull with the number of new versions on the server, Push with the number of versions not sent yet, or Fetch to look for news.
+- **Toolbar**: the current project (click to switch between recent projects, or to add, open or clone one; File, Open recent lists them too), the current branch (click to switch, create, merge or delete branches) and the sync button. The sync button shows what to do next with the server: Publish project when there is no remote yet, Publish branch, Pull with the number of new versions on the server, Push with the number of versions not sent yet, or Fetch to look for news.
 - **Changes**: the files with unsaved changes. Select one to see what changed, maps object by object. Write a summary (optional; without one gitvmf writes it from the changes) and press Save. During a merge the button finishes the merge instead.
 - **History**: the saved versions with author, time, branches and tags. Select one to see the files it changed and what changed in each.
 - **Assets**: every material, texture, model and sound the maps need, as custom, stock or missing, with what needs it. Update gitvmf.lock records the custom ones; in lfs mode, Download from Git LFS gets them from the server.
@@ -29,7 +35,7 @@ When a server asks for a sign-in, Git Credential Manager (part of Git for Window
 
 ## Settings and updates
 
-File, Options sets the name and email recorded with each version (the same `user.toml` the command line tool uses) and whether to check for new versions. The list of recent projects is kept in `gui.json` next to `user.toml`.
+File, Options sets the name and email recorded with each version (the same `user.toml` the command line tool uses), the appearance and whether to check for new versions. The appearance is light, dark, or as the system (also in View, Appearance); with Follow the system the window switches when the system does. The list of recent projects is kept in `gui.json` next to `user.toml`.
 
 At every start the application checks for a new version (unless turned off) and offers it in a banner. Update and restart downloads the release, checks its signature and SHA-256, replaces both `gitvmf-gui.exe` and `gitvmf.exe`, and starts the new version. See [releases.md](releases.md).
 

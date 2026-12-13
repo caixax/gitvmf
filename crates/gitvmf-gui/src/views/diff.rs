@@ -1,6 +1,6 @@
 //! A file's changes: for maps, object by object.
 
-use eframe::egui::{self, Align2, Color32, CornerRadius, Frame, Margin, Sense, Ui, Vec2, pos2};
+use eframe::egui::{self, Align2, CornerRadius, Frame, Margin, Sense, Ui, Vec2, pos2};
 use gitvmf_core::diff::{LineKind, render};
 use gitvmf_core::project::{ChangeKind, FileCategory, FileDiff};
 
@@ -12,7 +12,7 @@ pub fn header(ui: &mut Ui, path: &str, kind: ChangeKind, extra: impl FnOnce(&mut
         let (rect, _) = ui.allocate_exact_size(Vec2::splat(16.0), Sense::hover());
         icons::change_badge(ui.painter(), rect, kind, None);
         let (folder, name) = crate::data::split_path(path);
-        ui.label(egui::RichText::new(folder).color(theme::TEXT_MUTED));
+        ui.label(egui::RichText::new(folder).color(theme::p().text_muted));
         ui.add_space(-8.0);
         ui.label(egui::RichText::new(name).font(theme::strong(13.0)));
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), extra);
@@ -78,18 +78,31 @@ fn message(ui: &mut Ui, title: &str, text: &str) {
 
 fn diff_line(ui: &mut Ui, kind: LineKind, indent: usize, text: &str) {
     let (background, gutter_fill, marker_color) = match kind {
-        LineKind::Added => (theme::ADDED_BG, theme::ADDED_GUTTER, theme::GREEN),
-        LineKind::Removed => (theme::REMOVED_BG, theme::REMOVED_GUTTER, theme::RED),
+        LineKind::Added => (
+            theme::p().added_bg,
+            theme::p().added_gutter,
+            theme::p().green,
+        ),
+        LineKind::Removed => (
+            theme::p().removed_bg,
+            theme::p().removed_gutter,
+            theme::p().red,
+        ),
         LineKind::Modified => (
-            theme::MODIFIED_BG,
-            theme::MODIFIED_GUTTER,
-            Color32::from_rgb(0xb0, 0x88, 0x00),
+            theme::p().modified_bg,
+            theme::p().modified_gutter,
+            theme::p().modified_marker,
         ),
     };
     let gutter_width = 32.0;
     let wrap_width = (ui.available_width() - gutter_width - 24.0 - indent as f32 * 18.0).max(120.0);
     let galley = ui.fonts_mut(|fonts| {
-        fonts.layout(text.to_owned(), theme::body(13.0), theme::TEXT, wrap_width)
+        fonts.layout(
+            text.to_owned(),
+            theme::body(13.0),
+            theme::p().text,
+            wrap_width,
+        )
     });
     let height = galley.size().y + 8.0;
     let (rect, _) = ui.allocate_exact_size(Vec2::new(ui.available_width(), height), Sense::hover());
@@ -105,5 +118,5 @@ fn diff_line(ui: &mut Ui, kind: LineKind, indent: usize, text: &str) {
         marker_color,
     );
     let left = gutter.right() + 12.0 + indent as f32 * 18.0;
-    painter.galley(pos2(left, rect.top() + 4.0), galley, theme::TEXT);
+    painter.galley(pos2(left, rect.top() + 4.0), galley, theme::p().text);
 }

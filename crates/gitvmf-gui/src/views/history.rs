@@ -43,7 +43,7 @@ pub fn sidebar(app: &mut App, ui: &mut Ui) {
                     let muted = if selected {
                         Color32::from_white_alpha(200)
                     } else {
-                        theme::TEXT_MUTED
+                        theme::p().text_muted
                     };
                     let when = relative_time(commit.timestamp, now, &commit.date);
                     let meta = format!("{} - {when}", commit.author.name);
@@ -59,7 +59,7 @@ pub fn sidebar(app: &mut App, ui: &mut Ui) {
                         let color = if selected {
                             Color32::WHITE
                         } else {
-                            theme::TEXT_MUTED
+                            theme::p().text_muted
                         };
                         left += widgets::pill(painter, left, rect.top() + 36.0, label, color) + 4.0;
                     }
@@ -108,7 +108,7 @@ pub fn main(app: &mut App, ui: &mut Ui) {
             ui.label(egui::RichText::new(&commit.summary).font(theme::strong(17.0)));
             if !commit.body.trim().is_empty() {
                 ui.add_space(2.0);
-                ui.label(egui::RichText::new(commit.body.trim()).color(theme::TEXT_MUTED));
+                ui.label(egui::RichText::new(commit.body.trim()).color(theme::p().text_muted));
             }
             ui.add_space(4.0);
             ui.horizontal(|ui| {
@@ -118,11 +118,11 @@ pub fn main(app: &mut App, ui: &mut Ui) {
                 ui.label(
                     egui::RichText::new(commit.revision.short())
                         .font(theme::mono(12.0))
-                        .color(theme::TEXT_MUTED),
+                        .color(theme::p().text_muted),
                 );
                 if let Some(labels) = project.labels.get(&id) {
                     for label in labels {
-                        ui.label(egui::RichText::new(label).size(11.0).color(theme::BLUE));
+                        ui.label(egui::RichText::new(label).size(11.0).color(theme::p().blue));
                     }
                 }
             });
@@ -141,7 +141,7 @@ pub fn main(app: &mut App, ui: &mut Ui) {
         .resizable(true)
         .default_size(240.0)
         .size_range(160.0..=420.0)
-        .frame(Frame::new().stroke(Stroke::new(1.0, theme::BORDER)))
+        .frame(Frame::new().stroke(Stroke::new(1.0, theme::p().border)))
         .show(ui, |ui| {
             ui.spacing_mut().item_spacing.y = 0.0;
             widgets::header_bar(ui, |ui| {

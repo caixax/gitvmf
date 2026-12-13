@@ -51,21 +51,21 @@ fn button(ui: &mut Ui, spec: Spec<'_>) -> Response {
     let (rect, response) = ui.allocate_exact_size(Vec2::new(BUTTON_WIDTH, HEIGHT), sense);
     let look = if open {
         Look {
-            fill: Color32::WHITE,
-            text: theme::TEXT,
-            caption: theme::TEXT_MUTED,
+            fill: theme::p().bg,
+            text: theme::p().text,
+            caption: theme::p().text_muted,
         }
     } else if response.hovered() && enabled {
         Look {
-            fill: theme::TOOLBAR_HOVER,
-            text: theme::TOOLBAR_TEXT,
-            caption: theme::TOOLBAR_CAPTION,
+            fill: theme::p().toolbar_hover,
+            text: theme::p().toolbar_text,
+            caption: theme::p().toolbar_caption,
         }
     } else {
         Look {
-            fill: theme::TOOLBAR_BG,
-            text: theme::TOOLBAR_TEXT,
-            caption: theme::TOOLBAR_CAPTION,
+            fill: theme::p().toolbar_bg,
+            text: theme::p().toolbar_text,
+            caption: theme::p().toolbar_caption,
         }
     };
     let (text, caption_color) = if enabled {
@@ -80,7 +80,7 @@ fn button(ui: &mut Ui, spec: Spec<'_>) -> Response {
     painter.rect_filled(rect, CornerRadius::ZERO, look.fill);
     painter.line_segment(
         [rect.right_top(), rect.right_bottom()],
-        Stroke::new(1.0, theme::TOOLBAR_BORDER),
+        Stroke::new(1.0, theme::p().toolbar_border),
     );
     icon(&painter, icons::slot(rect, 14.0, 16.0), text);
     let left = rect.left() + 42.0;
@@ -96,9 +96,9 @@ fn button(ui: &mut Ui, spec: Spec<'_>) -> Response {
             Vec2::new(width, 18.0),
         );
         let pill_fill = if open {
-            theme::BG_SUBTLE
+            theme::p().bg_subtle
         } else {
-            Color32::from_rgb(0x44, 0x4d, 0x56)
+            theme::p().toolbar_badge
         };
         painter.rect_filled(pill, CornerRadius::same(9), pill_fill);
         painter.text(
@@ -135,8 +135,8 @@ fn button(ui: &mut Ui, spec: Spec<'_>) -> Response {
 
 fn popover_frame() -> Frame {
     Frame::new()
-        .fill(theme::BG)
-        .stroke(Stroke::new(1.0, theme::BORDER))
+        .fill(theme::p().bg)
+        .stroke(Stroke::new(1.0, theme::p().border))
         .corner_radius(CornerRadius {
             nw: 0,
             ne: 0,
@@ -167,7 +167,7 @@ pub fn show(app: &mut App, ui: &mut Ui) {
                 ui.add_space(14.0);
                 ui.label(
                     egui::RichText::new(task.as_str())
-                        .color(theme::TOOLBAR_CAPTION)
+                        .color(theme::p().toolbar_caption)
                         .size(12.0),
                 );
                 ui.add_space(8.0);
@@ -175,7 +175,7 @@ pub fn show(app: &mut App, ui: &mut Ui) {
                 icons::spinner(
                     ui.painter(),
                     rect,
-                    theme::TOOLBAR_CAPTION,
+                    theme::p().toolbar_caption,
                     ui.input(|input| input.time),
                 );
             }
@@ -223,7 +223,7 @@ fn project_button(app: &mut App, ui: &mut Ui) {
                         .desired_width(ui.available_width() - 70.0);
                     ui.add(filter);
                     ui.menu_button("Add", |ui| {
-                        if ui.button("New project...").clicked() {
+                        if ui.button("Add a map folder...").clicked() {
                             actions.push(Action::Open(Dialog::new_project()));
                         }
                         if ui.button("Open project...").clicked() {
@@ -256,9 +256,9 @@ fn project_button(app: &mut App, ui: &mut Ui) {
                     let path = root.to_string_lossy().into_owned();
                     let selected = current.as_ref() == Some(&root);
                     let row = widgets::list_row(ui, 44.0, selected, false, |painter, rect, text| {
-                        icons::folder(painter, icons::slot(rect, 12.0, 16.0), if selected { text } else { theme::TEXT_MUTED });
+                        icons::folder(painter, icons::slot(rect, 12.0, 16.0), if selected { text } else { theme::p().text_muted });
                         painter.text(pos2(rect.left() + 38.0, rect.center().y - 8.0), Align2::LEFT_CENTER, &name, theme::strong(13.0), text);
-                        let muted = if selected { Color32::from_white_alpha(200) } else { theme::TEXT_MUTED };
+                        let muted = if selected { Color32::from_white_alpha(200) } else { theme::p().text_muted };
                         painter.text(pos2(rect.left() + 38.0, rect.center().y + 9.0), Align2::LEFT_CENTER, &path, theme::body(11.0), muted);
                     });
                     if row.clicked() && !selected {
@@ -363,7 +363,7 @@ fn branch_button(app: &mut App, ui: &mut Ui) {
                                     if selected {
                                         icons::check(painter, slot, text);
                                     } else {
-                                        icons::branch(painter, slot, theme::TEXT_MUTED);
+                                        icons::branch(painter, slot, theme::p().text_muted);
                                     }
                                     let font = if selected {
                                         theme::strong(13.0)
@@ -383,7 +383,7 @@ fn branch_button(app: &mut App, ui: &mut Ui) {
                                         Align2::RIGHT_CENTER,
                                         date,
                                         theme::body(11.0),
-                                        theme::TEXT_MUTED,
+                                        theme::p().text_muted,
                                     );
                                 });
                             if row.clicked() && !selected {
@@ -546,7 +546,7 @@ fn section_label(ui: &mut Ui, text: &str) {
             ui.label(
                 egui::RichText::new(text)
                     .font(theme::strong(11.0))
-                    .color(theme::TEXT_MUTED),
+                    .color(theme::p().text_muted),
             );
         });
 }
