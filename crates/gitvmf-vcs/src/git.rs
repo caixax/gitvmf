@@ -1097,9 +1097,10 @@ fn classify_remote_error(remote: &str, message: &str) -> Option<VcsError> {
         "Authorization error",
         "Host key verification failed",
     ];
-    const NOT_FOUND: [&str; 3] = [
+    const NOT_FOUND: [&str; 4] = [
         "Repository not found",
         "does not appear to be a git repository",
+        "' does not exist",
         "returned error: 404",
     ];
     const NETWORK: [&str; 9] = [
@@ -1265,6 +1266,10 @@ mod tests {
             panic!("not a network error");
         };
         assert!(detail.starts_with("unable to access"), "{detail}");
+        assert!(matches!(
+            explain("fatal: repository '/tmp/nowhere.git' does not exist"),
+            Some(VcsError::RemoteNotFound { .. })
+        ));
         assert!(explain("fatal: something else").is_none());
     }
 
