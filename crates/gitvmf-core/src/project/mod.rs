@@ -28,7 +28,7 @@ pub use compile::{CompileOptions, CompileReport, MapReport};
 pub use history::{
     DIFF_FORMAT, FileDiff, MapComparison, MapCounts, SaveReport, VersionDiff, compare_map_bytes,
 };
-pub use init::{InitOptions, InitReport};
+pub use init::{FolderInfo, InitOptions, InitReport, inspect_folder};
 pub use release::{CHANGELOG_FILE, ReleaseOptions, ReleaseReport, is_version};
 pub use remotes::{PushReport, RemoteInfo, SyncStatus, folder_for};
 pub use status::{Change, ChangeKind, FileCategory, ProjectStatus, StatusIssue, categorize};

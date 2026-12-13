@@ -25,6 +25,27 @@ pub struct InitOptions {
     pub maps: Vec<String>,
 }
 
+/// What a folder holds, before turning it into a project.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
+pub struct FolderInfo {
+    /// Map sources found in it, relative, with `/`.
+    pub maps: Vec<String>,
+    /// The project it already belongs to, if any.
+    pub project: Option<PathBuf>,
+    /// Whether it already has a git history, which a new project keeps.
+    pub history: bool,
+}
+
+/// Looks at a folder that may become a project: the maps in it, whether
+/// it is already part of a project, and whether it has a git history.
+pub fn inspect_folder(dir: &Path) -> FolderInfo {
+    FolderInfo {
+        maps: find_map_sources(dir).unwrap_or_default(),
+        project: Project::find_root(dir),
+        history: dir.join(".git").exists(),
+    }
+}
+
 /// What `gitvmf init` did.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct InitReport {

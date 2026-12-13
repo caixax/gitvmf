@@ -1126,3 +1126,27 @@ fn sync_status_counts_versions_on_both_sides() {
     let sync = project.sync_status(true).unwrap();
     assert_eq!((sync.ahead, sync.behind), (0, 1));
 }
+
+#[test]
+fn folders_are_inspected_before_they_become_projects() {
+    use gitvmf_core::project::inspect_folder;
+
+    let sandbox = Sandbox::new(IDENTITY);
+    let root = sandbox.path("old_maps");
+    write(
+        &root.join("mapsrc/kz_cave.vmf"),
+        &fixture_text("minimal.vmf"),
+    );
+    write(
+        &root.join("mapsrc/kz_cave_old.vmf"),
+        &fixture_text("minimal.vmf"),
+    );
+    let info = inspect_folder(&root);
+    assert_eq!(info.maps, ["mapsrc/kz_cave.vmf", "mapsrc/kz_cave_old.vmf"]);
+    assert!(info.project.is_none() && !info.history);
+
+    sandbox.init("old_maps", Some("hl2mp")).unwrap();
+    let info = inspect_folder(&root.join("mapsrc"));
+    assert_eq!(info.project.as_deref(), Some(root.as_path()));
+    assert!(inspect_folder(&root).history);
+}
