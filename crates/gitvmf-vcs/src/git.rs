@@ -8,7 +8,7 @@ use std::process::{Command, Output, Stdio};
 
 use crate::error::VcsError;
 use crate::status::{ChangeKind, FileChange, RepoStatus, parse_porcelain_v2};
-use crate::{Branch, Commit, Identity, Revision, Tag, Vcs};
+use crate::{Branch, Commit, Identity, MergeOutcome, Revision, Tag, Vcs};
 
 /// A git version such as 2.45.1.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -405,7 +405,8 @@ impl Vcs for GitRepository {
             .command(&self.root)
             .args(["diff", "--cached", "--quiet"])
             .output()?;
-        if staged.status.success() {
+        // An open merge needs its version even when nothing else changed.
+        if staged.status.success() && self.open_merge()?.is_none() {
             return Err(VcsError::NothingToCommit);
         }
         let output = self
@@ -765,6 +766,73 @@ impl Vcs for GitRepository {
             }
             error => Err(error),
         }
+    }
+
+    fn merge_branch(&self, name: &str, author: &Identity) -> Result<MergeOutcome, VcsError> {
+        if !self.branch_exists(name)? {
+            return Err(VcsError::UnknownBranch {
+                name: name.to_owned(),
+            });
+        }
+        let before = self.head()?;
+        let output = self
+            .git
+            .command(&self.root)
+            .env("GIT_AUTHOR_NAME", &author.name)
+            .env("GIT_AUTHOR_EMAIL", &author.email)
+            .env("GIT_COMMITTER_NAME", &author.name)
+            .env("GIT_COMMITTER_EMAIL", &author.email)
+            .args(["merge", "--no-edit", name])
+            .output()?;
+        let after = self.head()?;
+        if output.status.success() {
+            return Ok(MergeOutcome {
+                up_to_date: before == after,
+                revision: after,
+                conflicts: Vec::new(),
+            });
+        }
+        let conflicts = self.run("diff", &["diff", "--name-only", "-z", "--diff-filter=U"])?;
+        let conflicts: Vec<String> = String::from_utf8_lossy(&conflicts.stdout)
+            .split('\0')
+            .filter(|path| !path.is_empty())
+            .map(str::to_owned)
+            .collect();
+        if !conflicts.is_empty() {
+            return Ok(MergeOutcome {
+                revision: None,
+                conflicts,
+                up_to_date: false,
+            });
+        }
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        if stderr.contains("would be overwritten") {
+            let files = stderr
+                .lines()
+                .filter_map(|line| line.strip_prefix('\t'))
+                .map(|path| path.trim().to_owned())
+                .collect();
+            return Err(VcsError::WouldOverwrite { files });
+        }
+        Err(failure("merge", &self.root, &output))
+    }
+
+    fn abort_merge(&self) -> Result<(), VcsError> {
+        self.run("merge", &["merge", "--abort"]).map(drop)
+    }
+
+    fn open_merge(&self) -> Result<Option<String>, VcsError> {
+        let data = self.data_dir()?;
+        if !data.join("MERGE_HEAD").is_file() {
+            return Ok(None);
+        }
+        let message = std::fs::read_to_string(data.join("MERGE_MSG")).unwrap_or_default();
+        let summary = message
+            .lines()
+            .find(|line| !line.trim().is_empty() && !line.starts_with('#'))
+            .unwrap_or("Merge")
+            .to_owned();
+        Ok(Some(summary))
     }
 }
 

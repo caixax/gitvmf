@@ -105,6 +105,18 @@ pub struct Tag {
     pub tagger: String,
 }
 
+/// How a merge of a branch went.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MergeOutcome {
+    /// The new version, when the merge finished.
+    pub revision: Option<Revision>,
+    /// Files left with conflicts; the merge waits for them to be resolved
+    /// and saved.
+    pub conflicts: Vec<String>,
+    /// Whether there was nothing to merge.
+    pub up_to_date: bool,
+}
+
 /// Operations on the history of one project.
 ///
 /// Paths are relative to [`Vcs::root`] and use `/` as separator.
@@ -180,4 +192,14 @@ pub trait Vcs {
 
     /// Deletes a tag. The version itself is kept.
     fn delete_tag(&self, name: &str) -> Result<(), VcsError>;
+
+    /// Merges a branch into the current one. When files conflict, the merge
+    /// stays open until they are resolved and saved, or it is aborted.
+    fn merge_branch(&self, name: &str, author: &Identity) -> Result<MergeOutcome, VcsError>;
+
+    /// Abandons an open merge, putting the files back as they were.
+    fn abort_merge(&self) -> Result<(), VcsError>;
+
+    /// The message of an open merge, `None` when no merge is open.
+    fn open_merge(&self) -> Result<Option<String>, VcsError>;
 }
