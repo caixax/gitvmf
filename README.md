@@ -2,7 +2,7 @@
 
 Version control for Source engine map projects made with Hammer.
 
-> **Status: early development.** The command line tool can create projects, save versions, list and show them, and describe map changes object by object (with a visual diff map for Hammer). Opening and saving a map in Hammer without edits is not a change. Branches, tags, a per-object blame and asset tracking (stock or custom content, gitvmf.lock, local or Git LFS storage) are in place too. Maps compile with the game tools (leaks and missing content reported, custom assets packed) and releases are tagged with a changelog and an archive. Branches merge object by object, with conflicts kept in visgroups to resolve in Hammer, and helpers without the project history can send their work back as a snapshot file that is merged the same way. Projects can be shared through GitHub, Forgejo or any git server with push, pull and clone, with assets through Git LFS. Releases are published by hand with a signed manifest, and the command line tool offers to update itself. The desktop application comes next.
+> **Status: early development.** The command line tool can create projects, save versions, list and show them, and describe map changes object by object (with a visual diff map for Hammer). Opening and saving a map in Hammer without edits is not a change. Branches, tags, a per-object blame and asset tracking (stock or custom content, gitvmf.lock, local or Git LFS storage) are in place too. Maps compile with the game tools (leaks and missing content reported, custom assets packed) and releases are tagged with a changelog and an archive. Branches merge object by object, with conflicts kept in visgroups to resolve in Hammer, and helpers without the project history can send their work back as a snapshot file that is merged the same way. Projects can be shared through GitHub, Forgejo or any git server with push, pull and clone, with assets through Git LFS. Releases are published by hand with a signed manifest, and the command line tool offers to update itself. The desktop application covers day to day work in a window laid out like familiar git clients.
 
 ## Why
 
@@ -49,7 +49,7 @@ See [docs/cli.md](docs/cli.md) for every command and [docs/config.md](docs/confi
 
 ## Installing
 
-Download `gitvmf.exe` (Windows) or `gitvmf-linux-x64` (Linux) from the [releases page](https://github.com/caixax/gitvmf/releases) and put it in a folder on your `PATH`. gitvmf needs `git` (and `git-lfs` for projects that store assets with Git LFS). It offers to update itself when a new version is released; see [docs/releases.md](docs/releases.md).
+On Windows, download `gitvmf-gui-setup.exe` from the [releases page](https://github.com/caixax/gitvmf/releases) for the desktop application with the command line tool (no administrator rights needed), or `gitvmf-gui-portable.zip` to unzip anywhere. For the command line tool alone, download `gitvmf.exe` (Windows) or `gitvmf-linux-x64` (Linux) and put it in a folder on your `PATH`. gitvmf needs `git` (and `git-lfs` for projects that store assets with Git LFS). It offers to update itself when a new version is released; see [docs/releases.md](docs/releases.md).
 
 ## Building
 
@@ -59,7 +59,7 @@ You need a recent stable [Rust](https://www.rust-lang.org/tools/install) toolcha
 cargo build --release
 ```
 
-The binaries end up in `target/release/`: `gitvmf` (command line) and `gitvmf-gui` (desktop, placeholder for now).
+The binaries end up in `target/release/`: `gitvmf` (command line) and `gitvmf-gui` (desktop application, see [docs/gui.md](docs/gui.md)).
 
 ## Repository layout
 

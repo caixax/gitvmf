@@ -8,7 +8,7 @@ Every release of gitvmf is published on the GitHub releases page of the project,
 | ---- | ---------- |
 | `gitvmf.exe` | The command line tool for Windows (x64). |
 | `gitvmf-linux-x64` | The command line tool for Linux (x64). |
-| `gitvmf-gui-portable.zip` | The desktop application for Windows with the command line tool, to unzip anywhere (once the desktop application exists). |
+| `gitvmf-gui-portable.zip` | The desktop application for Windows with the command line tool, to unzip anywhere. |
 | `gitvmf-gui-setup.exe` | Installer of the same, for the current user only, into `%LOCALAPPDATA%\Programs\gitvmf`, with a Start menu entry and an uninstaller. No administrator rights are needed. |
 | `manifest.json` | The version and, for every file, its address, size and SHA-256. |
 | `manifest.json.sig` | Ed25519 signature of `manifest.json`, in hex. |
