@@ -334,7 +334,11 @@ impl App {
                 "Cannot publish the project",
                 move |_, project, _| {
                     project.add_remote("origin", &url)?;
-                    project.push(Some("origin"))
+                    // A failed first push must not leave a remote behind, or
+                    // the next attempt would find "origin" taken.
+                    project.push(Some("origin")).inspect_err(|_| {
+                        let _ = project.remove_remote("origin");
+                    })
                 },
                 |app, _| {
                     app.dialog = None;
