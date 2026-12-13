@@ -9,6 +9,9 @@ mod app;
 mod data;
 mod dialogs;
 mod icons;
+mod logo;
+#[cfg(test)]
+mod screenshots;
 mod state;
 mod theme;
 mod toolbar;
@@ -23,12 +26,16 @@ fn main() -> eframe::Result {
         viewport: egui::ViewportBuilder::default()
             .with_title("gitvmf")
             .with_inner_size([1180.0, 760.0])
-            .with_min_inner_size([860.0, 560.0]),
+            .with_min_inner_size([860.0, 560.0])
+            .with_icon(std::sync::Arc::new(logo::icon(64))),
         ..Default::default()
     };
     eframe::run_native(
         "gitvmf",
         options,
-        Box::new(|cc| Ok(Box::new(app::App::new(cc)))),
+        Box::new(|cc| {
+            let start = std::env::args_os().nth(1).map(std::path::PathBuf::from);
+            Ok(Box::new(app::App::new(cc, start)))
+        }),
     )
 }

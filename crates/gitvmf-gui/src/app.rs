@@ -148,10 +148,14 @@ pub struct App {
     title: String,
     /// Whether the dark palette is applied, once applied.
     dark: Option<bool>,
+    /// The logo picture, made when first shown.
+    pub logo: Option<egui::TextureHandle>,
 }
 
 impl App {
-    pub fn new(cc: &eframe::CreationContext<'_>) -> App {
+    /// The application, opening `start` (a folder given on the command
+    /// line) or else the last project.
+    pub fn new(cc: &eframe::CreationContext<'_>, start: Option<PathBuf>) -> App {
         theme::install_fonts(&cc.egui_ctx);
         let gui = GuiState::load();
         let mut app = App {
@@ -171,6 +175,7 @@ impl App {
             focused: true,
             title: String::new(),
             dark: None,
+            logo: None,
         };
         if let Some(cli) = crate::worker::cli_program() {
             gitvmf_core::update::remove_leftovers(&cli);
@@ -178,10 +183,7 @@ impl App {
         if let Ok(exe) = std::env::current_exe() {
             gitvmf_core::update::remove_leftovers(&exe);
         }
-        let start = std::env::args_os()
-            .nth(1)
-            .map(PathBuf::from)
-            .or_else(|| app.gui.recent.first().cloned());
+        let start = start.or_else(|| app.gui.recent.first().cloned());
         if let Some(root) = start {
             app.actions.push(Action::OpenFolder(root));
         }

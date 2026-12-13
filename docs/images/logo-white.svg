@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" width="100" height="100" role="img" aria-label="gitvmf">
+  <g fill="#ffffff" transform="rotate(45 50 50) translate(1 -2)">
+    <path d="M30 17 H70 V33 H30 L17 29.5 V20.5 Z"/>
+    <rect x="68" y="12" width="14" height="26" rx="3.5"/>
+    <rect x="43" y="31" width="14" height="8" rx="1.5"/>
+    <path d="M45.5 37 H54.5 L56 84 A6 6 0 0 1 44 84 Z"/>
+  </g>
+</svg>

@@ -310,6 +310,9 @@ pub fn welcome(app: &mut App, ui: &mut Ui) {
     ui.add_space((ui.available_height() * 0.16).min(120.0));
     ui.vertical_centered(|ui| {
         ui.set_max_width(560.0);
+        let logo = app.logo.get_or_insert_with(|| crate::logo::texture(ui.ctx())).clone();
+        ui.add(egui::Image::new(&logo).fit_to_exact_size(egui::vec2(72.0, 72.0)).tint(theme::p().text));
+        ui.add_space(6.0);
         ui.label(egui::RichText::new("Let's get started!").font(theme::strong(24.0)));
         ui.add_space(4.0);
         ui.label(
